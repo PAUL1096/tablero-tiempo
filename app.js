@@ -71,7 +71,7 @@ async function emaDia(dia) {
   return out;
 }
 
-let estado = null, estaciones = [];
+let estado = null, estaciones = [], cuencas = {};
 
 // ---------- lluvia y temperatura por hora ----------
 function horaria(reg, regSig, v) {
@@ -103,6 +103,19 @@ function colorTemp(x) {
 }
 
 let zonaActual = 'lima', varEma = 'pp';
+const TRAMO = { baja: 'B', media: 'M', alta: 'A' };
+const cu = s => cuencas[s.cod] || { cuenca: 'Sin cuenca asignada', orden: 99, alt: null, tramo: null };
+const porCuenca = (a, b) => (cu(a.s).orden - cu(b.s).orden) || ((cu(b.s).alt ?? -1) - (cu(a.s).alt ?? -1));
+function conGrupos(filas, fila, ncol) {
+  let ult = null, html = '';
+  for (const f of filas) {
+    const c = cu(f.s);
+    if (c.cuenca !== ult) { html += `<tr class="grupo"><td class="name">Cuenca ${esc(c.cuenca)}</td><td colspan="${ncol}"></td></tr>`; ult = c.cuenca; }
+    html += fila(f);
+  }
+  return html;
+}
+const etiq = s => { const c = cu(s); return `${esc(s.nom)} <span class="alt" title="Parte ${c.tramo || 'sin dato'} de la cuenca">${c.alt == null ? 's/d' : c.alt + ' m'} · ${c.tramo ? TRAMO[c.tramo] : '?'}</span>`; };
 async function verEma(zona) {
   zonaActual = zona;
   const dia = $('dia').value || hoyLima();
@@ -136,8 +149,9 @@ async function verEma(zona) {
   if (!vivoZona[zona]) cargarVivo(zona).then(() => { if (zonaActual === zona && !$('v-ema').hidden) verEma(zona); });
   const head = `<tr><th class="name"></th>${Array.from({ length: 24 }, (_, h) => `<th>${varEma === 'pp' ? h + '-' + (h + 1) : h + 'h'}</th>`).join('')}<th>${varEma === 'pp' ? 'Total' : 'Máx.'}</th></tr>`;
   const col = varEma === 'pp' ? colorLluvia : colorTemp;
-  const fila = f => `<tr><td class="name">${esc(f.s.nom)}</td>${f.h.map((x, i) => x == null ? `<td class="${i <= ultima ? 'nd' : ''}"></td>` : `<td style="${col(x)}">${x}</td>`).join('')}<td class="tot">${f.tot == null ? '' : f.tot + (varEma === 'pp' ? ' mm' : ' °C')}</td></tr>`;
-  $('matriz').innerHTML = head + conDato.map(fila).join('');
+  conDato.sort(porCuenca);
+  const fila = f => `<tr><td class="name">${etiq(f.s)}</td>${f.h.map((x, i) => x == null ? `<td class="${i <= ultima ? 'nd' : ''}"></td>` : `<td style="${col(x)}">${x}</td>`).join('')}<td class="tot">${f.tot == null ? '' : f.tot + (varEma === 'pp' ? ' mm' : ' °C')}</td></tr>`;
+  $('matriz').innerHTML = head + conGrupos(conDato, fila, 25);
   $('sinlluvia').innerHTML = sinDato.length ? `<p class="sin">Sin dato de ${varEma === 'pp' ? 'lluvia' : 'temperatura'} en el gráfico público ese día: ${sinDato.map(f => esc(f.s.nom)).join(', ')}.</p>` : '';
   await verDias(zona, dia);
 }
@@ -147,9 +161,9 @@ async function verDias(zona, dia) {
   const lista = estaciones.filter(s => s.zona === zona);
   const filas = lista.map(s => ({ s, v: dias.map((d, i) => { const pp = regs[i]?.[s.cod]?.pp; if (!pp) return null; const x = pp.filter(v => v != null); return x.length ? Math.round(x.reduce((a, b) => a + b, 0) * 10) / 10 : null; }) }))
     .filter(f => f.v.some(x => x != null));
-  filas.sort((a, b) => b.v.reduce((s, x) => s + (x || 0), 0) - a.v.reduce((s, x) => s + (x || 0), 0));
+  filas.sort(porCuenca);
   $('tabla-dias').innerHTML = `<tr><th class="name"></th>${dias.map(d => `<th>${fmtDia(d)}</th>`).join('')}</tr>` +
-    (filas.length ? filas.map(f => `<tr><td class="name">${esc(f.s.nom)}</td>${f.v.map(x => x == null ? '<td class="nd"></td>' : `<td style="${colorLluvia(x)}">${x}</td>`).join('')}</tr>`).join('') : `<tr><td class="name">El archivo empieza a acumular días desde el 28/12/2026.</td></tr>`);
+    (filas.length ? conGrupos(filas, f => `<tr><td class="name">${etiq(f.s)}</td>${f.v.map(x => x == null ? '<td class="nd"></td>' : `<td style="${colorLluvia(x)}">${x}</td>`).join('')}</tr>`, 7) : `<tr><td class="name">El archivo empieza a acumular días desde el 28/12/2026.</td></tr>`);
 }
 
 // ---------- aeropuertos ----------
@@ -296,6 +310,7 @@ async function inicio() {
   [estado, estaciones] = await Promise.all([getJSON('data/estado.json'), getJSON('data/estaciones.json')]);
   if (!estado) { $('estado').textContent = 'No se pudo leer data/estado.json.'; return; }
   estaciones = estaciones || [];
+  cuencas = (await getJSON('data/cuencas.json')) || {};
   const f = estado.fuentes || {};
   $('estado').textContent = `Datos actualizados el ${estado.corrida} (hora de Lima). Estaciones SENAMHI: ${f.ema_senamhi || '?'}. METAR: ${f.metar || '?'}.`;
   const dias = [...new Set([hoyLima(), sumarDia(hoyLima(), -1), ...(estado.dias_ema || [])])].sort().reverse();

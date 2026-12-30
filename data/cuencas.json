@@ -1,0 +1,345 @@
+{
+ "472A218A": {
+  "cuenca": "Intercuenca 137557 (Ancón, Ventanilla)",
+  "orden": 1,
+  "alt": 47,
+  "tramo": "baja",
+  "uh": "137557"
+ },
+ "112181": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 117,
+  "tramo": "baja",
+  "uh": "137554"
+ },
+ "111286": {
+  "cuenca": "Chillón",
+  "orden": 2,
+  "alt": 179,
+  "tramo": "baja",
+  "uh": "137556"
+ },
+ "112278": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 339,
+  "tramo": "baja",
+  "uh": "137554"
+ },
+ "112281": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 74,
+  "tramo": "baja",
+  "uh": "137554"
+ },
+ "112277": {
+  "cuenca": "Intercuenca 1375539 (Chorrillos, litoral)",
+  "orden": 5,
+  "alt": 3,
+  "tramo": "baja",
+  "uh": "1375539"
+ },
+ "111287": {
+  "cuenca": "Chillón",
+  "orden": 2,
+  "alt": 180,
+  "tramo": "baja",
+  "uh": "137556"
+ },
+ "112193": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 128,
+  "tramo": "baja",
+  "uh": "137554"
+ },
+ "112267": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 240,
+  "tramo": "baja",
+  "uh": "137554"
+ },
+ "112265": {
+  "cuenca": "Intercuenca 137555 (entre Chillón y Rímac)",
+  "orden": 3,
+  "alt": 56,
+  "tramo": "baja",
+  "uh": "137555"
+ },
+ "472A0766": {
+  "cuenca": "Lurín",
+  "orden": 6,
+  "alt": 272,
+  "tramo": "baja",
+  "uh": "1375534"
+ },
+ "472AC278": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 247,
+  "tramo": "baja",
+  "uh": "137554"
+ },
+ "111290": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 553,
+  "tramo": "media",
+  "uh": "137554"
+ },
+ "105144": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 11,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "472F00A6": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": 162,
+  "tramo": "baja",
+  "uh": "1394"
+ },
+ "472EF2D8": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": 17,
+  "tramo": "baja",
+  "uh": "1394"
+ },
+ "472F86B2": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 1270,
+  "tramo": "media",
+  "uh": "1378"
+ },
+ "472F13D0": {
+  "cuenca": "Bocapán",
+  "orden": 3,
+  "alt": 133,
+  "tramo": "baja",
+  "uh": "13936"
+ },
+ "472FB328": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 2290,
+  "tramo": "alta",
+  "uh": "1378"
+ },
+ "106137": {
+  "cuenca": "Intercuenca 137771 (litoral de Lambayeque)",
+  "orden": 9,
+  "alt": 23,
+  "tramo": "baja",
+  "uh": "137771"
+ },
+ "472F6540": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 89,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "105120": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 10,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "104109": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 49,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "472F50DA": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 211,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "472F95C4": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 198,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "47E281B0": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 1988,
+  "tramo": "alta",
+  "uh": "138"
+ },
+ "472FE354": {
+  "cuenca": "Chamaya (Huancabamba, vertiente del Atlántico)",
+  "orden": 6,
+  "alt": 1959,
+  "tramo": "alta",
+  "uh": "49896"
+ },
+ "472761E6": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 2171,
+  "tramo": "alta",
+  "uh": "1378"
+ },
+ "472F43AC": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": null,
+  "tramo": null,
+  "uh": "1394"
+ },
+ "105138": {
+  "cuenca": "Cascajal",
+  "orden": 7,
+  "alt": 124,
+  "tramo": "baja",
+  "uh": "13778"
+ },
+ "106148": {
+  "cuenca": "Intercuenca 137771 (litoral de Lambayeque)",
+  "orden": 9,
+  "alt": 18,
+  "tramo": "baja",
+  "uh": "137771"
+ },
+ "472FD6CE": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 136,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "472FA05E": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 153,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "472F353C": {
+  "cuenca": "Zarumilla",
+  "orden": 1,
+  "alt": 62,
+  "tramo": "baja",
+  "uh": "13952"
+ },
+ "105112": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 34,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "472F7636": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 128,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "106142": {
+  "cuenca": "Motupe",
+  "orden": 8,
+  "alt": 132,
+  "tramo": "baja",
+  "uh": "137772"
+ },
+ "472FC5B8": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 603,
+  "tramo": "media",
+  "uh": "138"
+ },
+ "104113": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 218,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "4726F67E": {
+  "cuenca": "Cascajal",
+  "orden": 7,
+  "alt": 120,
+  "tramo": "baja",
+  "uh": "13778"
+ },
+ "103068": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": 6,
+  "tramo": "baja",
+  "uh": "1394"
+ },
+ "106147": {
+  "cuenca": "Chancay-Lambayeque",
+  "orden": 10,
+  "alt": 13,
+  "tramo": "baja",
+  "uh": "13776"
+ },
+ "472F264A": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": 113,
+  "tramo": "baja",
+  "uh": "1394"
+ },
+ "105143": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 24,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "105145": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 1490,
+  "tramo": "media",
+  "uh": "1378"
+ },
+ "472FF022": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 1406,
+  "tramo": "media",
+  "uh": "138"
+ },
+ "47E2F720": {
+  "cuenca": "Chancay-Lambayeque",
+  "orden": 10,
+  "alt": 181,
+  "tramo": "baja",
+  "uh": "13776"
+ },
+ "47201542": {
+  "cuenca": "Motupe",
+  "orden": 8,
+  "alt": 180,
+  "tramo": "baja",
+  "uh": "137772"
+ },
+ "106140": {
+  "cuenca": "Intercuenca 137771 (litoral de Lambayeque)",
+  "orden": 9,
+  "alt": 42,
+  "tramo": "baja",
+  "uh": "137771"
+ }
+}
