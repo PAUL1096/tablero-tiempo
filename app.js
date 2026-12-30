@@ -117,7 +117,9 @@ async function verEma(zona) {
   const conDato = filas.filter(f => f.n), sinDato = filas.filter(f => !f.n);
   const zonaTxt = zona === 'lima' ? 'Lima' : 'la costa norte (Tumbes, Piura, Lambayeque)';
   let ultima = -1; for (const f of conDato) f.h.forEach((x, i) => { if (x != null) ultima = Math.max(ultima, i); });
-  if (varEma === 'pp') {
+  if (!conDato.length) {
+    $('ema-titulo').textContent = `${fmtDia(dia)}: todavía no hay horas completas con dato en ${zonaTxt}`;
+  } else if (varEma === 'pp') {
     conDato.sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
     const llov = conDato.filter(f => f.tot > 0);
     const max = llov[0];
