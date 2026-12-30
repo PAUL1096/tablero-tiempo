@@ -110,7 +110,7 @@ function conGrupos(filas, fila, ncol) {
   let ult = null, html = '';
   for (const f of filas) {
     const c = cu(f.s);
-    if (c.cuenca !== ult) { html += `<tr class="grupo"><td class="name">Cuenca ${esc(c.cuenca)}</td><td colspan="${ncol}"></td></tr>`; ult = c.cuenca; }
+    if (c.cuenca !== ult) { html += `<tr class="grupo"><td class="name">${c.cuenca.startsWith("Intercuenca") ? "" : "Cuenca "}${esc(c.cuenca)}</td><td colspan="${ncol}"></td></tr>`; ult = c.cuenca; }
     html += fila(f);
   }
   return html;
