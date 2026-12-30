@@ -35,7 +35,7 @@ ZONAS = {
 }
 
 
-def bajar(url, timeout=40):
+def bajar(url, timeout=20):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         b = r.read()
@@ -158,21 +158,27 @@ def main():
         est = leer_json(p_est, [])
         estado["fuentes"]["lista_estaciones"] = f"error: {e.__class__.__name__}; se usa la lista guardada ({len(est)})"
 
-    ok = fallas = 0
+    ok = fallas = seguidas = 0
     cache = {}
     for s in est:
+        if seguidas >= 3:
+            fallas += 1
+            continue
         try:
             for dia, reg in grafico(s["cod"], s["cate"], ahora).items():
                 if dia not in cache:
                     cache[dia] = leer_json(DATA / "ema" / f"{dia}.json", {})
                 cache[dia][s["cod"]] = fusionar(cache[dia].get(s["cod"], {}), reg)
             ok += 1
-        except Exception:
+            seguidas = 0
+        except Exception as e:
             fallas += 1
+            seguidas += 1
+            print("falla", s["cod"], e.__class__.__name__, flush=True)
         time.sleep(0.8)
     for dia, obj in cache.items():
         escribir_json(DATA / "ema" / f"{dia}.json", obj)
-    estado["fuentes"]["ema_senamhi"] = f"{ok} estaciones leídas, {fallas} con error"
+    estado["fuentes"]["ema_senamhi"] = f"{ok} estaciones leídas, {fallas} con error" + (" (se cortó tras 3 fallas seguidas)" if seguidas >= 3 else "")
 
     try:
         for dia, por_id in metar(ahora).items():
