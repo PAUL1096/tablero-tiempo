@@ -40,3 +40,4 @@ pre{font-size:12px;overflow-x:auto;background:var(--soft);padding:10px}
 details{margin:10px 0}
 footer{margin:30px auto 40px;border-top:1px solid var(--line)}
 .u-legend{font-size:13px}
+.links{list-style:none;padding:0;margin:0 0 8px}.links li{padding:9px 0;border-bottom:1px solid var(--line)}.links a{font-weight:600;color:var(--acc)}.links .sin{display:block;font-size:14px}

@@ -283,11 +283,12 @@ function verSat(i = 0) {
 function ruta() {
   const h = location.hash.slice(1) || 'lima';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h));
-  for (const s of ['v-ema', 'v-aero', 'v-mod', 'v-sat']) $(s).hidden = true;
+  for (const s of ['v-ema', 'v-aero', 'v-mod', 'v-sat', 'v-her']) $(s).hidden = true;
   graficos.length = 0;
   if (h === 'lima' || h === 'norte') { $('v-ema').hidden = false; verEma(h); }
   else if (h === 'aeropuertos') { $('v-aero').hidden = false; verAero(); }
   else if (h === 'modelos') { $('v-mod').hidden = false; verModelos(); }
+  else if (h === 'herramientas') { $('v-her').hidden = false; }
   else if (h === 'satelite') { $('v-sat').hidden = false; verSat(+($('sat-sel').dataset.i || 0)); }
 }
 
