@@ -10,6 +10,67 @@ const hoyLima = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 1
 const sumarDia = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const fmtDia = d => { const [y, m, dd] = d.split('-'); return `${dd}/${m}`; };
 
+// ---------- SENAMHI en vivo, desde el navegador de quien mira ----------
+// El gráfico público de cada estación permite lectura desde otras páginas (CORS).
+// Desde una conexión en el Perú responde; desde servidores fuera del país, no.
+const vivo = {};          // dia -> cod -> {pp:[144], t:[144]}
+const vivoZona = {};      // zona -> promesa con {ok, n, hora}
+const GRAF = 'https://www.senamhi.gob.pe/mapas/mapa-estaciones-2/map_red_graf.php?estado=AUTOMATICA&tipo_esta=M&cod_old=';
+function serieGraf(html, etiqueta) {
+  const i = html.indexOf("name: '" + etiqueta);
+  if (i < 0) return [];
+  const m = html.slice(i).match(/data\s*:\s*\[([^\]]*)\]/);
+  return m ? m[1].split(',').map(x => x.trim()).filter((x, k, a) => x !== '' || k < a.length - 1).map(x => (x === 'null' || x === '') ? null : +x) : [];
+}
+function parseGraf(html) {
+  const m = html.match(/categories\s*:\s*\[([^\]]*)\]/);
+  if (!m) return {};
+  const cats = m[1].split(',').map(c => c.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+  const pp = serieGraf(html, 'Precipitaci'), t = serieGraf(html, 'Temperatura');
+  const hoy = hoyLima(), anioHoy = +hoy.slice(0, 4), mesHoy = +hoy.slice(5, 7);
+  const out = {};
+  cats.forEach((c, k) => {
+    const x = c.match(/(\d{2})\/(\d{2}) (\d{2}):(\d{2})/); if (!x) return;
+    const [d, mes, h, mi] = x.slice(1).map(Number); if (mi % 10) return;
+    const dia = `${mes > mesHoy ? anioHoy - 1 : anioHoy}-${String(mes).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const r = out[dia] ||= { pp: Array(144).fill(null), t: Array(144).fill(null) };
+    const s = h * 6 + mi / 10;
+    if (pp[k] != null) r.pp[s] = pp[k];
+    if (t[k] != null) r.t[s] = t[k];
+  });
+  return out;
+}
+function fus(a, b) {
+  const o = { pp: (a?.pp || Array(144).fill(null)).slice(), t: (a?.t || Array(144).fill(null)).slice() };
+  for (const v of ['pp', 't']) (b?.[v] || []).forEach((x, i) => { if (x != null) o[v][i] = x; });
+  return o;
+}
+function cargarVivo(zona) {
+  if (vivoZona[zona]) return vivoZona[zona];
+  const lista = estaciones.filter(s => s.zona === zona);
+  let ok = 0, i = 0;
+  const una = async s => {
+    const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(`${GRAF}&cod=${encodeURIComponent(s.cod)}&cate=${encodeURIComponent(s.cate)}`, { signal: ctl.signal });
+      if (!r.ok) return;
+      const por = parseGraf(await r.text());
+      for (const [dia, reg] of Object.entries(por)) { (vivo[dia] ||= {})[s.cod] = reg; }
+      ok++;
+    } catch (e) { /* sin respuesta */ } finally { clearTimeout(to); }
+  };
+  const trabajador = async () => { while (i < lista.length) await una(lista[i++]); };
+  vivoZona[zona] = Promise.all(Array.from({ length: 6 }, trabajador)).then(() => ({ ok, n: lista.length, hora: new Date(Date.now() - 5 * 3600e3).toISOString().slice(11, 16) }));
+  return vivoZona[zona];
+}
+async function emaDia(dia) {
+  const base = await getJSON(`data/ema/${dia}.json`) || {};
+  const v = vivo[dia]; if (!v) return base;
+  const out = { ...base };
+  for (const [cod, r] of Object.entries(v)) out[cod] = fus(base[cod], r);
+  return out;
+}
+
 let estado = null, estaciones = [];
 
 // ---------- lluvia y temperatura por hora ----------
@@ -45,7 +106,7 @@ let zonaActual = 'lima', varEma = 'pp';
 async function verEma(zona) {
   zonaActual = zona;
   const dia = $('dia').value || hoyLima();
-  const [reg, regSig] = await Promise.all([getJSON(`data/ema/${dia}.json`), getJSON(`data/ema/${sumarDia(dia, 1)}.json`)]);
+  const [reg, regSig] = await Promise.all([emaDia(dia), emaDia(sumarDia(dia, 1))]);
   const lista = estaciones.filter(s => s.zona === zona);
   const filas = lista.map(s => {
     const h = horaria(reg?.[s.cod], regSig?.[s.cod], varEma);
@@ -67,7 +128,10 @@ async function verEma(zona) {
     conDato.sort((a, b) => (b.tot ?? -99) - (a.tot ?? -99));
     $('ema-titulo').textContent = conDato.length ? `${fmtDia(dia)}: temperatura por hora en ${zonaTxt}; la máxima, ${conDato[0].tot} °C en ${conDato[0].s.nom}` : 'Sin datos de temperatura';
   }
-  $('ema-nota').textContent = ultima >= 0 ? `Datos hasta la hora ${ultima + 1}:00 del ${fmtDia(dia)} (hora de Lima). Cada fila es una estación y cada columna una hora.` : '';
+  const vz = vivoZona[zona] ? await Promise.race([vivoZona[zona], Promise.resolve(null)]) : null;
+  const vtxt = vz ? (vz.ok ? `En vivo desde SENAMHI a las ${vz.hora}: ${vz.ok} de ${vz.n} estaciones respondieron.` : 'SENAMHI no respondió desde esta conexión (solo responde desde el Perú); se muestra lo último guardado.') : 'Consultando SENAMHI en vivo…';
+  $('ema-nota').textContent = (ultima >= 0 ? `Datos hasta la hora ${ultima + 1}:00 del ${fmtDia(dia)} (hora de Lima). ` : '') + vtxt;
+  if (!vivoZona[zona]) cargarVivo(zona).then(() => { if (zonaActual === zona && !$('v-ema').hidden) verEma(zona); });
   const head = `<tr><th class="name"></th>${Array.from({ length: 24 }, (_, h) => `<th>${varEma === 'pp' ? h + '-' + (h + 1) : h + 'h'}</th>`).join('')}<th>${varEma === 'pp' ? 'Total' : 'Máx.'}</th></tr>`;
   const col = varEma === 'pp' ? colorLluvia : colorTemp;
   const fila = f => `<tr><td class="name">${esc(f.s.nom)}</td>${f.h.map((x, i) => x == null ? `<td class="${i <= ultima ? 'nd' : ''}"></td>` : `<td style="${col(x)}">${x}</td>`).join('')}<td class="tot">${f.tot == null ? '' : f.tot + (varEma === 'pp' ? ' mm' : ' °C')}</td></tr>`;
@@ -77,7 +141,7 @@ async function verEma(zona) {
 }
 async function verDias(zona, dia) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDia(dia, i - 6));
-  const regs = await Promise.all(dias.map(d => getJSON(`data/ema/${d}.json`)));
+  const regs = await Promise.all(dias.map(d => emaDia(d)));
   const lista = estaciones.filter(s => s.zona === zona);
   const filas = lista.map(s => ({ s, v: dias.map((d, i) => { const pp = regs[i]?.[s.cod]?.pp; if (!pp) return null; const x = pp.filter(v => v != null); return x.length ? Math.round(x.reduce((a, b) => a + b, 0) * 10) / 10 : null; }) }))
     .filter(f => f.v.some(x => x != null));
@@ -163,7 +227,8 @@ async function obsPunto(p, variable, dias) {
         if (variable.obs === 'temp') y = o.temp; else if (variable.obs === 'dewp') y = o.dewp; else if (variable.obs === 'hr') y = hr(o.temp, o.dewp); else if (variable.obs === 'wspd') y = o.wspd == null ? null : Math.round(o.wspd * 1.852);
         if (y != null) { xs.push(base + (+k.slice(0, 2)) * 3600 + (+k.slice(3, 5)) * 60); ys.push(y); } }); });
   } else if (p.ema && (variable.obs === 'pp' || variable.obs === 'temp')) {
-    const regs = await Promise.all(dias.map(d => getJSON(`data/ema/${d}.json`)));
+    const z = estaciones.find(e => e.cod === p.ema)?.zona; if (z) await cargarVivo(z);
+    const regs = await Promise.all(dias.map(d => emaDia(d)));
     regs.forEach((r, i) => { const sig = regs[i + 1]; const h = horaria(r?.[p.ema], sig?.[p.ema], variable.obs === 'pp' ? 'pp' : 't'); const base = Date.parse(dias[i] + 'T00:00:00-05:00') / 1000;
       h.forEach((y, k) => { if (y != null) { xs.push(base + (variable.obs === 'pp' ? k + 1 : k) * 3600); ys.push(y); } }); });
   }
@@ -230,9 +295,9 @@ async function inicio() {
   estaciones = estaciones || [];
   const f = estado.fuentes || {};
   $('estado').textContent = `Datos actualizados el ${estado.corrida} (hora de Lima). Estaciones SENAMHI: ${f.ema_senamhi || '?'}. METAR: ${f.metar || '?'}.`;
-  const dias = (estado.dias_ema || []).slice().reverse();
+  const dias = [...new Set([hoyLima(), sumarDia(hoyLima(), -1), ...(estado.dias_ema || [])])].sort().reverse();
   $('dia').innerHTML = dias.map(d => `<option value="${d}">${fmtDia(d)}${d === hoyLima() ? ' (hoy)' : ''}</option>`).join('');
-  const diasM = (estado.dias_metar || []).slice().reverse();
+  const diasM = [...new Set([hoyLima(), ...(estado.dias_metar || [])])].sort().reverse();
   $('dia-aero').innerHTML = diasM.map(d => `<option value="${d}">${fmtDia(d)}${d === hoyLima() ? ' (hoy)' : ''}</option>`).join('');
   $('aero').innerHTML = Object.entries(estado.aeropuertos).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
   $('punto').innerHTML = PUNTOS.map(p => `<option value="${p.id}">${esc(p.nom)}</option>`).join('');

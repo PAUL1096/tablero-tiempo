@@ -39,7 +39,7 @@
     <div id="sinlluvia"></div>
     <h3>Lluvia por día, últimos 7 días (00 a 24 h)</h3>
     <div class="scroll"><table class="matriz dias" id="tabla-dias"></table></div>
-    <p class="nota">Fuente: SENAMHI, gráfico público de cada estación (últimas 24 h, leído cada hora). Datos crudos, sin control de calidad. La lluvia de «8 a 9 h» suma lo registrado de 8:10 a 9:00 (o el valor horario de las 9:00). En blanco con rayas: no llegó dato, que no es lo mismo que 0. Para comparar con una convencional hay que sumar de 07 a 07 h.</p>
+    <p class="nota">Fuente: SENAMHI, gráfico público de cada estación (últimas 24 h). La página lo consulta en vivo al abrirse; los días anteriores salen del archivo del tablero. Datos crudos, sin control de calidad. La lluvia de «8 a 9 h» suma lo registrado de 8:10 a 9:00 (o el valor horario de las 9:00). En blanco con rayas: no llegó dato, que no es lo mismo que 0. Para comparar con una convencional hay que sumar de 07 a 07 h.</p>
   </section>
 
   <section id="v-aero" hidden>
@@ -52,7 +52,7 @@
     </div>
     <div id="g-aero"></div>
     <details><summary>METAR completos</summary><pre id="raw-metar"></pre></details>
-    <p class="nota">Fuente: aviationweather.gov (METAR). HR calculada con la temperatura y el punto de rocío (fórmula de Magnus). Hora local de Lima.</p>
+    <p class="nota">Fuente: <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noopener">aviationweather.gov, API de datos METAR (NOAA)</a>. HR calculada con la temperatura y el punto de rocío (fórmula de Magnus). Hora local de Lima.</p>
   </section>
 
   <section id="v-mod" hidden>
@@ -63,7 +63,7 @@
     <h2 id="mod-titulo"></h2>
     <p class="nota" id="mod-nota"></p>
     <div id="g-mod"></div>
-    <p class="nota">Modelos vía Open-Meteo: GFS (NOAA), ECMWF IFS 0.25° e ICON (DWD), consultados al abrir la página. A la izquierda de la línea vertical, lo que el modelo simuló en días pasados, que no es una observación. Los puntos negros son lo observado (METAR o estación SENAMHI) cuando hay.</p>
+    <p class="nota">Modelos vía <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo (API de pronóstico)</a>: <a href="https://open-meteo.com/en/docs/gfs-api" target="_blank" rel="noopener">GFS (NOAA)</a>, <a href="https://open-meteo.com/en/docs/ecmwf-api" target="_blank" rel="noopener">ECMWF IFS 0.25°</a> e <a href="https://open-meteo.com/en/docs/dwd-api" target="_blank" rel="noopener">ICON (DWD)</a>, consultados al abrir la página. A la izquierda de la línea vertical, lo que el modelo simuló en días pasados, que no es una observación. Los puntos negros son lo observado (METAR o estación SENAMHI) cuando hay.</p>
   </section>
 
   <section id="v-sat" hidden>
@@ -71,6 +71,7 @@
     <h2 id="sat-titulo"></h2>
     <a id="sat-link" href="#" target="_blank" rel="noopener"><img id="sat-img" alt="Imagen satelital GOES-19"></a>
     <p class="nota" id="sat-nota"></p>
+    <p class="nota">Fuente: <a href="https://www.star.nesdis.noaa.gov/GOES/" target="_blank" rel="noopener">NOAA STAR, imágenes GOES-19</a>.</p>
   </section>
 </main>
 <footer class="wrap"><p class="nota">Tablero personal de análisis. No es un producto oficial; los avisos y pronósticos oficiales son del SENAMHI. Código y datos: <a href="https://github.com/PAUL1096/tablero-tiempo">github.com/PAUL1096/tablero-tiempo</a>.</p></footer>
