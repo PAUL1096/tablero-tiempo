@@ -44,3 +44,14 @@ footer{margin:30px auto 40px;border-top:1px solid var(--line)}
 .matriz .alt{font-size:11px;color:var(--mut);margin-left:4px}
 .matriz tr.grupo td.name{text-align:left;color:var(--acc);font-size:12px;background:var(--bg)}
 .matriz.conv td{height:38px;line-height:1.15;background:#f6f7f9}.matriz.conv td.mal{background:#fde2c8;font-weight:600}.matriz.conv td .sin{font-size:12px}
+@media (max-width:640px){
+.wrap{padding:0 10px}
+h2{font-size:18px}
+.matriz{font-size:12px}
+.matriz td{width:32px;min-width:30px;height:28px}
+.matriz td.name,.matriz th.name{font-size:12px;padding-right:6px;white-space:normal;max-width:118px;line-height:1.15;text-align:left}
+.matriz .alt{display:block;margin-left:0;font-size:10px}
+.matriz tr.grupo td.name{white-space:normal;max-width:118px}
+.dias td{width:46px}
+.nota{font-size:12px}
+}
