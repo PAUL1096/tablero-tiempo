@@ -15,17 +15,91 @@
     <h1>Tablero del tiempo: Lima y costa norte</h1>
     <p class="sub" id="estado">Cargando datos…</p>
     <nav class="scroll" id="nav">
-      <a href="#lima">Estaciones Lima</a>
-      <a href="#norte">Estaciones norte</a>
-      <a href="#aeropuertos">Aeropuertos</a>
-      <a href="#modelos">Modelos</a>
+      <a href="#hoy">Hoy</a>
+      <a href="#global">Global</a>
+      <a href="#regional">Regional</a>
       <a href="#satelite">Satélite</a>
-      <a href="#herramientas">Herramientas</a>
+      <a href="#lima">Lima</a>
+      <a href="#norte">Norte</a>
+      <a href="#aeropuertos">Aeropuertos</a>
+      <a href="#ingredientes">Ingredientes</a>
+      <a href="#modelos">Pronóstico</a>
+      <a href="#verificacion">Verificación</a>
+      <a href="#lectura">Mi lectura</a>
+      <a href="#herramientas">Enlaces</a>
     </nav>
   </div>
 </header>
 
 <main class="wrap">
+  <section id="v-hoy" hidden>
+    <h2>Hoy en Lima y la costa norte</h2>
+    <p class="nota">Resumen para mirar en el celular. Cada tarjeta lleva a su pestaña. El orden de las pestañas sigue el del análisis: de lo global a lo local, de lo observado al pronóstico, y al final la verificación.</p>
+    <div class="cards" id="hoy-cards"></div>
+  </section>
+
+  <section id="v-glo" hidden>
+    <h2>Escala global: El Niño, MJO y ondas</h2>
+    <p class="nota">Imágenes en vivo de NOAA CPC. Tócalas para abrir la página de origen.</p>
+    <div class="cards">
+      <article class="card"><h3>Temperatura del mar: anomalía semanal</h3><a href="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_update/sstanim.shtml" target="_blank" rel="noopener"><img data-src="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso_update/ssta_c.gif" alt="Anomalía de temperatura del mar"></a><p class="sin">Fíjate en la franja Niño 1+2, frente a Perú y Ecuador: es la que manda en las lluvias de la costa norte.</p></article>
+      <article class="card"><h3>MJO: pronóstico del ensamble GFS corregido</h3><a href="https://www.cpc.ncep.noaa.gov/products/precip/CWlink/MJO/mjo.shtml" target="_blank" rel="noopener"><img data-src="https://www.cpc.ncep.noaa.gov/products/precip/mjo/img/GEFS_BC.png" alt="Diagrama de fases de la MJO"></a><p class="sin">Fases 8 y 1 ponen la convección sobre el hemisferio occidental y África; fuera del círculo central la señal es activa.</p></article>
+      <article class="card"><h3>Convección tropical: OLR de los últimos 180 días</h3><a href="https://www.cpc.ncep.noaa.gov/products/precip/CWlink/MJO/mjo.shtml" target="_blank" rel="noopener"><img data-src="https://www.cpc.ncep.noaa.gov/products/intraseasonal/olr_hov_last180days_2.gif" alt="Diagrama tiempo-longitud de OLR"></a><p class="sin">Diagrama tiempo-longitud: las franjas inclinadas hacia el este son MJO u ondas Kelvin que se propagan.</p></article>
+    </div>
+    <h3>Para seguir</h3>
+    <ul class="links">
+      <li><a href="https://enfen.imarpe.gob.pe/" target="_blank" rel="noopener">ENFEN</a> <span class="sin">Comunicado oficial de El Niño costero.</span></li>
+      <li><a href="https://observatorio.senamhi.gob.pe/fenomeno-el-nino/informacion-general" target="_blank" rel="noopener">SENAMHI: El Niño</a> <span class="sin">ICEN, probabilidades y escenarios.</span></li>
+      <li><a href="https://ncics.org/portfolio/monitor/mjo/" target="_blank" rel="noopener">NCICS: MJO y ondas Kelvin</a> <span class="sin">Hovmöller con pronóstico del CFS; elige la región del hemisferio occidental.</span></li>
+      <li><a href="https://www.cpc.ncep.noaa.gov/products/precip/CWlink/ghazards/" target="_blank" rel="noopener">NOAA CPC: Global Tropics Hazards</a> <span class="sin">Semanas 2 y 3, con verificación.</span></li>
+      <li><a href="https://www.cpc.ncep.noaa.gov/products/precip/CWlink/MJO/mjoupdate.pdf" target="_blank" rel="noopener">NOAA CPC: actualización semanal de la MJO (PDF)</a></li>
+      <li><a href="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/lanina/enso_evolution-status-fcsts-web.pdf" target="_blank" rel="noopener">NOAA CPC: estado de ENSO (PDF semanal)</a></li>
+    </ul>
+  </section>
+
+  <section id="v-reg" hidden>
+    <h2>Regional: Mesa de Sudamérica de WPC (NOAA)</h2>
+    <p class="nota">Productos de entrenamiento de la Mesa Internacional de WPC, de lunes a viernes; no son oficiales. Los mapas se cargan en vivo desde NOAA; la discusión se guarda en el tablero con su fecha.</p>
+    <div class="controles"><label>Discusión <select id="wpc-sel"></select></label> <a href="https://www.wpc.ncep.noaa.gov/discussions/hpcdiscussions.php?disc=fxsa21" target="_blank" rel="noopener">Ver en WPC</a></div>
+    <pre id="wpc-texto" class="discusion"></pre>
+    <div class="cards">
+      <article class="card"><h3>Lluvia pronosticada, día 1</h3><a href="https://www.wpc.ncep.noaa.gov/international/sam_day1-3.shtml" target="_blank" rel="noopener"><img data-src="https://www.wpc.ncep.noaa.gov/international/d1_color.gif" alt="QPF día 1"></a></article>
+      <article class="card"><h3>Día 2</h3><a href="https://www.wpc.ncep.noaa.gov/international/sam_day1-3.shtml" target="_blank" rel="noopener"><img data-src="https://www.wpc.ncep.noaa.gov/international/d2_color.gif" alt="QPF día 2"></a></article>
+      <article class="card"><h3>Día 3</h3><a href="https://www.wpc.ncep.noaa.gov/international/sam_day1-3.shtml" target="_blank" rel="noopener"><img data-src="https://www.wpc.ncep.noaa.gov/international/d3_color.gif" alt="QPF día 3"></a></article>
+      <article class="card"><h3>Probabilidad de más de 24 mm (ensamble GFS)</h3><a href="https://www.wpc.ncep.noaa.gov/mike/ens_sam_pqpf/sam_pqpf00.shtml" target="_blank" rel="noopener"><img data-src="https://www.wpc.ncep.noaa.gov/mike/ens_sam_pqpf/pqpf_sam_24mm_00z_f036.gif" alt="PQPF 24 mm"></a></article>
+      <article class="card"><h3>Lluvia observada en 24 h (estaciones GTS)</h3><a href="https://www.wpc.ncep.noaa.gov/mike/samapindex3.php" target="_blank" rel="noopener"><img data-src="https://www.wpc.ncep.noaa.gov/mike/pcpn/sa_24hrpcpn.gif" alt="Lluvia observada GTS"></a></article>
+      <article class="card"><h3>Índice Gálvez-Davison (GDI)</h3><a href="https://www.wpc.ncep.noaa.gov/international/gdi/" target="_blank" rel="noopener"><img data-src="https://www.wpc.ncep.noaa.gov/international/gdi/GDI_horiz.png" alt="Índice Gálvez-Davison"></a><p class="sin">Índice de convección tropical de José Manuel Gálvez y Michel Davison (WPC); pesa la inversión de los alisios y las crestas en niveles medios.</p></article>
+    </div>
+  </section>
+
+  <section id="v-ingr" hidden>
+    <div class="controles"><label>Punto <select id="ingr-punto"></select></label></div>
+    <h2 id="ingr-titulo"></h2>
+    <p class="nota" id="ingr-nota"></p>
+    <p class="nota">Los ingredientes de la lluvia por punto, con GFS, ECMWF e ICON: humedad, inestabilidad, lo que la frena y el flujo que la alimenta. Si los modelos discrepan en un ingrediente, la confianza en la lluvia baja.</p>
+    <div id="g-ingr"></div>
+    <p class="nota">Modelos vía <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo</a>, consultados al abrir la página.</p>
+  </section>
+
+  <section id="v-verif" hidden>
+    <div class="controles"><label>Zona <select id="verif-zona"><option value="norte">Costa norte</option><option value="lima">Lima</option></select></label> <label>Día <select id="verif-dia"></select></label></div>
+    <h2>Cómo le fue a cada modelo</h2>
+    <p class="nota" id="verif-nota"></p>
+    <div id="verif-res"></div>
+    <h3>Por estación (mm)</h3>
+    <div class="scroll"><table class="matriz dias" id="tabla-verif"></table></div>
+    <p class="nota">Pronósticos previos vía <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo, API de corridas anteriores</a>. Con borde naranja: el modelo se alejó más de 5 mm y más de la mitad de lo observado.</p>
+  </section>
+
+  <section id="v-lect" hidden>
+    <h2 id="lect-dia"></h2>
+    <p class="nota">Escribe aquí tu opinión del día: qué esperas, dónde y con qué confianza. Queda guardada en este equipo (celular o laptop, cada uno por separado). Al día siguiente aparece junto a lo que pasó en las estaciones.</p>
+    <textarea id="lect-texto" rows="6" placeholder="Por ejemplo: espero lluvia fuerte en Piura baja esta noche; confianza media porque ECMWF y GFS no coinciden."></textarea>
+    <p><button class="boton" id="lect-guardar">Guardar</button> <button class="boton sec" id="lect-copiar">Copiar todas</button> <span class="sin" id="lect-ok"></span></p>
+    <h3>Lecturas anteriores</h3>
+    <div class="cards" id="lect-previas"></div>
+  </section>
+
   <section id="v-ema" hidden>
     <div class="controles">
       <label>Día <select id="dia"></select></label>
@@ -37,7 +111,9 @@
     <h2 id="ema-titulo"></h2>
     <p class="nota">Estaciones agrupadas por cuenca (unidades hidrográficas de la ANA), por su desembocadura de norte a sur (Zarumilla a Chancay-Lambayeque; al final Chamaya, que va al Atlántico), y dentro de cada cuenca de la parte alta a la baja. Junto al nombre: altitud y parte de la cuenca (A alta, desde 1500 m; M media, de 500 a 1500 m; B baja, menos de 500 m). «H» marca una estación hidrológica automática, que mide nivel del río y también lluvia.</p>
     <p class="nota" id="ema-nota"></p>
-    <div class="scroll"><table class="matriz" id="matriz"></table></div>
+    <p><button class="boton" id="vista-ema">Ver como tarjetas</button></p>
+    <div class="scroll" id="matriz-wrap"><table class="matriz" id="matriz"></table></div>
+    <div id="tarjetas-ema" hidden></div>
     <div id="sinlluvia"></div>
     <h3>Lluvia por día, últimos 7 días (00 a 24 h)</h3>
     <div class="scroll"><table class="matriz dias" id="tabla-dias"></table></div>
@@ -62,6 +138,13 @@
   </section>
 
   <section id="v-mod" hidden>
+    <h2>Probabilidad de lluvia, próximos 5 días</h2>
+    <p class="nota" id="prob-nota"></p>
+    <div class="scroll"><table class="matriz dias prob" id="tabla-prob"></table></div>
+    <h3 id="tend-titulo"></h3>
+    <p class="nota">Si cada corrida sube la lluvia prevista, el modelo se va convenciendo; si salta de un lado a otro, desconfía.</p>
+    <div class="dos"><div><h4>GFS</h4><table class="tabla mini" id="tabla-tend-gfs"></table></div><div><h4>ECMWF</h4><table class="tabla mini" id="tabla-tend-ecm"></table></div></div>
+    <h3>Modelos por punto</h3>
     <div class="controles">
       <label>Punto <select id="punto"></select></label>
       <label>Variable <select id="variable"></select></label>
@@ -80,7 +163,7 @@
     <p class="nota">Fuente: <a href="https://www.star.nesdis.noaa.gov/GOES/" target="_blank" rel="noopener">NOAA STAR, imágenes GOES-19</a>.</p>
   </section>
   <section id="v-her" hidden>
-    <h2>Herramientas de pronóstico y monitoreo</h2>
+    <h2>Enlaces: herramientas de pronóstico y monitoreo</h2>
     <p class="nota">Enlaces revisados el 30/12/2026. Se abren en una pestaña nueva.</p>
     <h3>SENAMHI: avisos y pronóstico</h3>
     <ul class="links">

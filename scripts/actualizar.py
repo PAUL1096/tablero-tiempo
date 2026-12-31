@@ -198,8 +198,22 @@ def metar(ahora):
     return por_dia
 
 
+def wpc_fxsa21():
+    """Discusion diaria de la Mesa de Sudamerica de WPC (NOAA). Devuelve (emision, texto)."""
+    import html as H
+    s = bajar("https://www.wpc.ncep.noaa.gov/discussions/hpcdiscussions.php?disc=fxsa21", timeout=30)
+    m = re.search(r"<pre[^>]*>(.*?)</pre>", s, re.S)
+    if not m:
+        return None
+    txt = H.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip()
+    e = re.search(r"Forecast Bulletin (\d{1,2} \w+ \d{4}) at (\d{4}) UTC", txt)
+    emision = f"{e.group(1)} {e.group(2)} UTC" if e else txt.splitlines()[2] if len(txt.splitlines()) > 2 else "?"
+    return emision, txt
+
+
 def main():
     ahora = datetime.now(LIMA_TZ)
+    previo = leer_json(DATA / "estado.json", {})
     estado = {"corrida": ahora.strftime("%Y-%m-%d %H:%M"), "fuentes": {}}
 
     p_est = DATA / "estaciones.json"
@@ -233,6 +247,9 @@ def main():
     for dia, obj in cache.items():
         escribir_json(DATA / "ema" / f"{dia}.json", obj)
     estado["fuentes"]["ema_senamhi"] = f"{ok} estaciones leídas, {fallas} con error" + (" (se cortó tras 3 fallas seguidas)" if seguidas >= 3 else "")
+    # Ultima vez que SENAMHI respondio: GitHub Actions no llega a SENAMHI, solo la PC.
+    estado["ultima_senamhi"] = estado["corrida"] if ok else previo.get("ultima_senamhi")
+    estado["ultima_senamhi_detalle"] = estado["fuentes"]["ema_senamhi"] if ok else previo.get("ultima_senamhi_detalle")
 
     p_conv = DATA / "convencionales.json"
     conv = leer_json(p_conv, {})
@@ -266,6 +283,18 @@ def main():
         estado["fuentes"]["metar"] = "ok"
     except Exception as e:
         estado["fuentes"]["metar"] = f"error: {e.__class__.__name__}"
+
+    try:
+        r = wpc_fxsa21()
+        if r:
+            p_w = DATA / "wpc" / "fxsa21.json"
+            hist = leer_json(p_w, [])
+            if not any(h["emision"] == r[0] for h in hist):
+                hist.insert(0, {"emision": r[0], "bajado": estado["corrida"], "texto": r[1]})
+            escribir_json(p_w, hist[:30])
+            estado["fuentes"]["wpc"] = "ok"
+    except Exception as e:
+        estado["fuentes"]["wpc"] = f"error: {e.__class__.__name__}"
 
     dias = sorted(p.stem for p in (DATA / "ema").glob("*.json"))
     estado["dias_ema"] = dias

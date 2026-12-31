@@ -55,3 +55,34 @@ h2{font-size:18px}
 .dias td{width:46px}
 .nota{font-size:12px}
 }
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin:12px 0}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
+.card h3{margin:0 0 6px;font-size:16px}
+.card img{width:100%;height:auto;display:block;border:1px solid var(--line)}
+.card p{margin:6px 0}
+.card .mas{margin-top:10px;font-size:14px}
+.card blockquote{margin:6px 0;padding-left:10px;border-left:3px solid var(--line);font-size:14px;color:var(--ink)}
+.alerta{color:#a23b00;font-weight:600}
+ol.top{margin:6px 0;padding-left:22px}
+ol.top li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid var(--soft)}
+ol.top li b{padding:0 6px;border-radius:4px;white-space:nowrap}
+.tabla.mini{font-size:13px;width:auto}.tabla.mini td,.tabla.mini th{padding:4px 6px}
+.mini{font-size:11px}
+.matriz.prob td{width:70px;height:42px;line-height:1.15}
+.matriz td.lejos{outline:2px solid #e67e22;outline-offset:-2px}
+.dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.dos h4{margin:6px 0}
+pre.discusion{white-space:pre-wrap;font-size:13px;max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.expl{margin:14px 0 0}
+textarea{width:100%;font:inherit;font-size:16px;padding:10px;border:1px solid #c5ccd3;border-radius:8px}
+.boton{border:1px solid var(--acc);background:var(--acc);color:#fff;border-radius:6px;padding:6px 14px;cursor:pointer}
+.boton.sec{background:var(--bg);color:var(--acc)}
+.lect{white-space:pre-wrap}
+h4.cuenca{margin:16px 0 4px;font-size:13px;color:var(--acc)}
+.est{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:6px 0;border-bottom:1px solid var(--soft)}
+.est-n{font-size:14px}.est-t{font-weight:600;font-size:14px;padding:0 6px;border-radius:4px;align-self:start}
+.barras{grid-column:1/-1;display:flex;align-items:flex-end;gap:1px;height:34px;background:var(--soft);border-radius:3px}
+.barras i{flex:1;display:block;min-height:0}
+.barras i.nd{height:100%;background:repeating-linear-gradient(45deg,#e3e7eb 0 3px,transparent 3px 6px)}
+.barras i.vac{height:0}
+@media (max-width:640px){.cards{grid-template-columns:1fr}.matriz.prob td{width:52px}}

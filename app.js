@@ -102,7 +102,7 @@ function colorTemp(x) {
   return `background:rgb(${r},${Math.max(60, g)},${b});color:${t > 0.75 ? '#fff' : '#16202a'}`;
 }
 
-let zonaActual = 'lima', varEma = 'pp';
+let zonaActual = 'lima', varEma = 'pp', vistaEma = 'auto';
 const TRAMO = { baja: 'B', media: 'M', alta: 'A' };
 const cu = s => cuencas[s.cod] || { cuenca: 'Sin cuenca asignada', orden: 99, alt: null, tramo: null };
 const porCuenca = (a, b) => (cu(a.s).orden - cu(b.s).orden) || ((cu(b.s).alt ?? -1) - (cu(a.s).alt ?? -1));
@@ -152,6 +152,10 @@ async function verEma(zona) {
   conDato.sort(porCuenca);
   const fila = f => `<tr><td class="name">${etiq(f.s)}</td>${f.h.map((x, i) => x == null ? `<td class="${i <= ultima ? 'nd' : ''}"></td>` : `<td style="${col(x)}">${x}</td>`).join('')}<td class="tot">${f.tot == null ? '' : f.tot + (varEma === 'pp' ? ' mm' : ' °C')}</td></tr>`;
   $('matriz').innerHTML = head + conGrupos(conDato, fila, 25);
+  const enTarjetas = vistaEma === 'auto' ? esCelular() : vistaEma === 'tarjetas';
+  $('matriz-wrap').hidden = enTarjetas; $('tarjetas-ema').hidden = !enTarjetas;
+  $('vista-ema').textContent = enTarjetas ? 'Ver como matriz' : 'Ver como tarjetas';
+  if (enTarjetas) $('tarjetas-ema').innerHTML = `<p class="sin">Barras: ${varEma === 'pp' ? 'lluvia' : 'temperatura'} de cada hora, de 0 a 24 h. A la derecha, ${varEma === 'pp' ? 'el total' : 'la máxima'}.</p>` + tarjetasEma(conDato, varEma, ultima);
   $('sinlluvia').innerHTML = sinDato.length ? `<p class="sin">Sin dato de ${varEma === 'pp' ? 'lluvia' : 'temperatura'} en el gráfico público ese día: ${sinDato.map(f => esc(f.s.nom)).join(', ')}.</p>` : '';
   await verDias(zona, dia);
   await verConv(zona, dia);
@@ -335,17 +339,269 @@ function verSat(i = 0) {
   $('sat-nota').textContent = `${nota} Última imagen de NOAA STAR (GOES-19), se renueva cada 10 min. Toca la imagen para abrir la animación (pesa ~8 MB).`;
 }
 
+// ---------- utilidades comunes de las vistas nuevas ----------
+const esCelular = () => matchMedia('(max-width:640px)').matches;
+const r1 = x => x == null ? null : Math.round(x * 10) / 10;
+const ahoraLima = () => new Date(Date.now() - 5 * 3600e3);
+const horasDesde = s => s ? (Date.now() - Date.parse(s.replace(' ', 'T') + ':00-05:00')) / 3600e3 : null;
+async function getExt(url) { try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch (e) { return null; } }
+const tarjeta = (tit, cuerpo, enlace) => `<article class="card"><h3>${tit}</h3>${cuerpo}${enlace ? `<p class="mas"><a href="${enlace[0]}"${enlace[0].startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${enlace[1]}</a></p>` : ''}</article>`;
+
+// Lluvia de las últimas 24 h por estación, uniendo ayer y hoy (archivo + en vivo).
+async function lluvia24(zona) {
+  await cargarVivo(zona);
+  const hoy = hoyLima(), ayer = sumarDia(hoy, -1);
+  const [a, b] = await Promise.all([emaDia(ayer), emaDia(hoy)]);
+  const t = ahoraLima(); const slotAhora = t.getUTCHours() * 6 + Math.floor(t.getUTCMinutes() / 10);
+  return estaciones.filter(s => s.zona === zona).map(s => {
+    const v = [...(a?.[s.cod]?.pp || Array(144).fill(null)), ...(b?.[s.cod]?.pp || Array(144).fill(null))].slice(slotAhora + 1, slotAhora + 145);
+    const x = v.filter(y => y != null);
+    return { s, mm: x.length ? r1(x.reduce((p, q) => p + q, 0)) : null };
+  }).filter(f => f.mm != null).sort((p, q) => q.mm - p.mm);
+}
+
+// ---------- convencional contra automática, cálculo reutilizable ----------
+async function paresConv(zona, dia) {
+  const dias = Array.from({ length: 7 }, (_, i) => sumarDia(dia, i - 7));
+  const regs = await Promise.all([...dias, dia].map(d => emaDia(d)));
+  const autos = estaciones.filter(s => s.zona === zona);
+  const pares = [];
+  for (const c of Object.values(conv)) {
+    if (c.zona !== zona) continue;
+    let mejor = null, dmin = 3;
+    for (const s of autos) { const d = km(c, s); if (d < dmin) { dmin = d; mejor = s; } }
+    if (!mejor) continue;
+    const celdas = dias.map((d, i) => {
+      const cv = c.pp?.[d]; const au = auto0707(regs[i]?.[mejor.cod], regs[i + 1]?.[mejor.cod]);
+      return { cv, au, mal: cv != null && au && au.completo ? difiere(cv, au.mm) : false };
+    });
+    if (!celdas.some(x => x.cv != null)) continue;
+    pares.push({ s: mejor, c, d: dmin, celdas, nmal: celdas.filter(x => x.mal).length });
+  }
+  return { dias, pares };
+}
+
+// ---------- puntos de pronóstico ----------
+function puntosConCoord() {
+  for (const p of PUNTOS) if (p.ema && p.lat == null) { const s = estaciones.find(e => e.cod === p.ema); if (s) { p.lat = s.lat; p.lon = s.lon; } }
+  return PUNTOS.filter(p => p.lat != null);
+}
+// Probabilidad de lluvia diaria con los 51 miembros del ensamble de ECMWF (vía Open-Meteo).
+async function probEnsamble(puntos, dias = 5) {
+  const url = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${puntos.map(p => p.lat).join(',')}&longitude=${puntos.map(p => p.lon).join(',')}&daily=precipitation_sum&models=ecmwf_ifs025&forecast_days=${dias}&timezone=America/Lima`;
+  let r = await getExt(url); if (!r) return null; if (!Array.isArray(r)) r = [r];
+  return r.map((x, i) => {
+    const claves = Object.keys(x.daily).filter(k => k.startsWith('precipitation_sum'));
+    const porDia = x.daily.time.map((t, j) => {
+      const v = claves.map(k => x.daily[k][j]).filter(y => y != null).sort((a, b) => a - b);
+      const p = u => v.length ? Math.round(100 * v.filter(y => y >= u).length / v.length) : null;
+      return { dia: t, n: v.length, p1: p(1), p10: p(10), p25: p(25), p50: p(50), med: v.length ? r1(v[Math.floor(v.length / 2)]) : null, p90: v.length ? r1(v[Math.floor(v.length * 0.9)]) : null };
+    });
+    return { p: puntos[i], porDia };
+  });
+}
+// Tendencia entre corridas: lluvia de mañana según la corrida de hoy, la de ayer y la de anteayer.
+async function tendencia(puntos, modelo) {
+  const url = `https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${puntos.map(p => p.lat).join(',')}&longitude=${puntos.map(p => p.lon).join(',')}&hourly=precipitation_previous_day1,precipitation_previous_day2,precipitation_previous_day3&models=${modelo}&forecast_days=3&timezone=America/Lima`;
+  let r = await getExt(url); if (!r) return null; if (!Array.isArray(r)) r = [r];
+  const man = sumarDia(hoyLima(), 1);
+  return r.map((x, i) => {
+    const idx = x.hourly.time.map((t, j) => t.startsWith(man) ? j : -1).filter(j => j >= 0);
+    const suma = k => { const v = idx.map(j => x.hourly[k]?.[j]).filter(y => y != null); return v.length === 24 ? r1(v.reduce((a, b) => a + b, 0)) : null; };
+    // previous_dayN = pronóstico emitido N días antes de la hora pronosticada: para mañana, day1 es la corrida de hoy.
+    return { p: puntos[i], hoy: suma('precipitation_previous_day1'), ayer: suma('precipitation_previous_day2'), ante: suma('precipitation_previous_day3') };
+  });
+}
+const colorProb = p => p == null ? '' : p >= 70 ? 'background:#5b2a86;color:#fff' : p >= 40 ? 'background:#1f6fb5;color:#fff' : p >= 15 ? 'background:#9ecae1' : p > 0 ? 'background:#e8f1f8' : '';
+
+async function verProb() {
+  const pts = puntosConCoord();
+  $('prob-nota').textContent = 'Consultando el ensamble de ECMWF…';
+  const [ens, tg, te] = await Promise.all([probEnsamble(pts), tendencia(pts, 'gfs_seamless'), tendencia(pts, 'ecmwf_ifs025')]);
+  if (!ens) { $('prob-nota').textContent = 'No respondió Open-Meteo. Intenta en unos minutos.'; return; }
+  const dias = ens[0].porDia.map(d => d.dia);
+  $('prob-nota').textContent = `Ensamble de ECMWF (${ens[0].porDia[0].n} miembros), lluvia del día de 00 a 24 h de Lima. En cada casilla: probabilidad de superar 10 mm y, debajo, la mediana y el percentil 90 de los miembros.`;
+  $('tabla-prob').innerHTML = `<tr><th class="name"></th>${dias.map(d => `<th>${fmtDia(d)}</th>`).join('')}</tr>` +
+    ens.map(e => `<tr><td class="name">${esc(e.p.nom)}</td>${e.porDia.map(d => `<td style="${colorProb(d.p10)}" title="≥1 mm: ${d.p1} %, ≥10 mm: ${d.p10} %, ≥25 mm: ${d.p25} %, ≥50 mm: ${d.p50} %">${d.p10 ?? ''} %<br><span class="mini">${d.med} · ${d.p90}</span></td>`).join('')}</tr>`).join('');
+  const fila = (t, nom) => t ? t.map(x => `<tr><td class="name">${esc(x.p.nom)}</td><td>${x.ante ?? '–'}</td><td>${x.ayer ?? '–'}</td><td><b>${x.hoy ?? '–'}</b></td><td>${x.hoy != null && x.ayer != null ? (x.hoy - x.ayer > 0 ? '▲ ' : x.hoy - x.ayer < 0 ? '▼ ' : '= ') + r1(Math.abs(x.hoy - x.ayer)) : ''}</td></tr>`).join('') : `<tr><td colspan="5" class="sin">Sin respuesta para ${nom}.</td></tr>`;
+  const cab = `<tr><th class="name"></th><th>Corrida de anteayer</th><th>De ayer</th><th>De hoy</th><th>Cambio</th></tr>`;
+  $('tabla-tend-gfs').innerHTML = cab + fila(tg, 'GFS');
+  $('tabla-tend-ecm').innerHTML = cab + fila(te, 'ECMWF');
+  $('tend-titulo').textContent = `Lluvia prevista para mañana ${fmtDia(sumarDia(hoyLima(), 1))} (mm), según corridas sucesivas`;
+}
+
+// ---------- ingredientes ----------
+const INGR = [
+  ['total_column_integrated_water_vapour', 'Humedad: agua precipitable (mm)', 'Cuánta agua hay en la columna. En la costa norte, valores sobre 50 mm acompañan los días de lluvia fuerte en eventos cálidos.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
+  ['relative_humidity_700hPa', 'Humedad en niveles medios: HR en 700 hPa (%)', 'Aire seco en niveles medios frena la convección profunda aunque haya humedad abajo.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
+  ['cape', 'Inestabilidad: CAPE (J/kg)', 'Energía disponible para que una burbuja suba. Pocas centenas bastan en el trópico si hay humedad y disparo.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
+  ['convective_inhibition', 'Freno: inhibición convectiva, CIN (J/kg)', 'Energía que hay que vencer para iniciar la convección. Más negativo, más freno (típico bajo la inversión de la costa).', ['gfs_seamless']],
+  ['wind_speed_850hPa', 'Ascenso y aporte: viento en 850 hPa (km/h)', 'Flujo de niveles bajos que trae la humedad del Pacífico o de la Amazonía; mira la dirección en el detalle.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
+  ['wind_speed_200hPa', 'Altura: viento en 200 hPa (km/h)', 'Viento en altura; la divergencia en 200 hPa favorece el ascenso de gran escala.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
+];
+async function verIngr() {
+  const pts = puntosConCoord();
+  if (!$('ingr-punto').options.length) $('ingr-punto').innerHTML = pts.map(p => `<option value="${p.id}">${esc(p.nom)}</option>`).join('');
+  const p = pts.find(x => x.id === $('ingr-punto').value) || pts[0];
+  $('ingr-titulo').textContent = `Ingredientes de la lluvia en ${p.nom}: 2 días atrás y 4 adelante`;
+  $('g-ingr').innerHTML = ''; $('ingr-nota').textContent = 'Consultando modelos…';
+  const vars = INGR.map(x => x[0]).join(',') + ',wind_direction_850hPa,precipitation';
+  const r = await getExt(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&hourly=${vars}&models=gfs_seamless,ecmwf_ifs025,icon_seamless&past_days=2&forecast_days=4&timezone=GMT`);
+  if (!r) { $('ingr-nota').textContent = 'No respondió Open-Meteo. Intenta en unos minutos.'; return; }
+  $('ingr-nota').textContent = `Punto del modelo: ${r.latitude.toFixed(2)}, ${r.longitude.toFixed(2)}. La línea vertical marca ahora.`;
+  const xs = r.hourly.time.map(t => Date.parse(t + 'Z') / 1000);
+  const ahora = Date.now() / 1000;
+  const linea = { hooks: { draw: [u => { const x = u.valToPos(ahora, 'x', true); const c = u.ctx; c.save(); c.strokeStyle = '#888'; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, u.bbox.top); c.lineTo(x, u.bbox.top + u.bbox.height); c.stroke(); c.restore(); }] }, height: esCelular() ? 190 : 230 };
+  const g = $('g-ingr');
+  const lluvia = MODELOS.map(m => r.hourly[`precipitation_${m[0]}`] || xs.map(() => null));
+  grafico(g, 'Resultado: lluvia por hora (mm)', [xs, ...lluvia], MODELOS.map(m => ({ label: m[1], stroke: m[2] })), linea);
+  for (const [v, tit, expl, mods] of INGR) {
+    const ms = MODELOS.filter(m => mods.includes(m[0]));
+    const data = [xs, ...ms.map(m => r.hourly[`${v}_${m[0]}`] || xs.map(() => null))];
+    if (data.slice(1).every(s => s.every(y => y == null))) continue;
+    g.insertAdjacentHTML('beforeend', `<p class="nota expl">${esc(expl)}</p>`);
+    grafico(g, tit, data, ms.map(m => ({ label: m[1], stroke: m[2] })), linea);
+  }
+}
+
+// ---------- verificación de modelos contra estaciones ----------
+async function verVerif() {
+  const zona = $('verif-zona').value || 'norte';
+  const dia = $('verif-dia').value || sumarDia(hoyLima(), -1);
+  const lista = estaciones.filter(s => s.zona === zona);
+  $('verif-nota').textContent = 'Consultando las corridas anteriores de los modelos…';
+  const [reg, regSig] = await Promise.all([emaDia(dia), emaDia(sumarDia(dia, 1))]);
+  const obs = lista.map(s => { const h = horaria(reg?.[s.cod], regSig?.[s.cod], 'pp'); const v = h.filter(x => x != null); return { s, mm: v.length >= 22 ? r1(v.reduce((a, b) => a + b, 0)) : null }; });
+  const con = obs.filter(o => o.mm != null);
+  if (!con.length) { $('verif-nota').textContent = `No hay estaciones con el día ${fmtDia(dia)} completo.`; $('tabla-verif').innerHTML = ''; $('verif-res').innerHTML = ''; return; }
+  const lat = con.map(o => o.s.lat).join(','), lon = con.map(o => o.s.lon).join(',');
+  const dd = Math.round((Date.parse(hoyLima()) - Date.parse(dia)) / 864e5) + 1;
+  const pron = {};
+  await Promise.all(MODELOS.map(async m => {
+    let r = await getExt(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation_previous_day1&models=${m[0]}&past_days=${Math.min(dd + 1, 10)}&forecast_days=1&timezone=America/Lima`);
+    if (!r) return; if (!Array.isArray(r)) r = [r];
+    pron[m[0]] = r.map(x => { const v = x.hourly.time.map((t, j) => t.startsWith(dia) ? x.hourly.precipitation_previous_day1[j] : null).filter(y => y != null); return v.length === 24 ? r1(v.reduce((a, b) => a + b, 0)) : null; });
+  }));
+  const res = MODELOS.filter(m => pron[m[0]]).map(m => {
+    let n = 0, sumErr = 0, sumAbs = 0, ac = 0, fa = 0, pe = 0, cn = 0;
+    con.forEach((o, i) => { const f = pron[m[0]][i]; if (f == null) return; n++; sumErr += f - o.mm; sumAbs += Math.abs(f - o.mm);
+      const so = o.mm >= 1, sf = f >= 1; if (so && sf) ac++; else if (!so && sf) fa++; else if (so && !sf) pe++; else cn++; });
+    return { m, n, sesgo: n ? r1(sumErr / n) : null, mae: n ? r1(sumAbs / n) : null, ac, fa, pe, cn };
+  });
+  $('verif-nota').textContent = `Lluvia del ${fmtDia(dia)} (00 a 24 h) en ${con.length} estaciones, contra lo que cada modelo pronosticó con un día de anticipación (corrida del día anterior). El modelo es un promedio de celda de 10 a 25 km y la estación es un punto: en lluvia convectiva la diferencia es esperable.`;
+  $('verif-res').innerHTML = `<table class="tabla"><tr><th>Modelo</th><th>Error medio (sesgo)</th><th>Error absoluto medio</th><th>Acertó lluvia</th><th>Lluvia no prevista</th><th>Falsa alarma</th><th>Acertó seco</th></tr>${res.map(x => `<tr><td><b style="color:${x.m[2]}">${x.m[1]}</b></td><td>${x.sesgo > 0 ? '+' : ''}${x.sesgo} mm</td><td>${x.mae} mm</td><td>${x.ac}</td><td>${x.pe}</td><td>${x.fa}</td><td>${x.cn}</td></tr>`).join('')}</table><p class="nota">Umbral de día con lluvia: 1 mm. Sesgo positivo: el modelo pronosticó más lluvia de la que cayó.</p>`;
+  const filas = con.map((o, i) => ({ s: o.s, o: o.mm, f: MODELOS.map(m => pron[m[0]]?.[i]) }));
+  filas.sort(porCuenca);
+  const celda = (f, o) => f == null ? '<td class="nd"></td>' : `<td style="${colorLluvia(f)}" class="${Math.abs(f - o) > Math.max(5, 0.5 * Math.max(f, o)) ? 'lejos' : ''}">${f}</td>`;
+  $('tabla-verif').innerHTML = `<tr><th class="name"></th><th>Observado</th>${MODELOS.map(m => `<th>${m[1]}</th>`).join('')}</tr>` +
+    conGrupos(filas, f => `<tr><td class="name">${etiq(f.s)}</td><td style="${colorLluvia(f.o)}"><b>${f.o}</b></td>${f.f.map(x => celda(x, f.o)).join('')}</tr>`, 4);
+}
+
+// ---------- regional: Mesa de Sudamérica de WPC ----------
+async function verRegional() {
+  const h = (await getJSON('data/wpc/fxsa21.json')) || [];
+  const sel = $('wpc-sel');
+  if (!sel.options.length) sel.innerHTML = h.map((x, i) => `<option value="${i}">${esc(x.emision)}</option>`).join('');
+  const x = h[+sel.value || 0];
+  $('wpc-texto').textContent = x ? x.texto : 'Todavía no hay discusiones guardadas.';
+  const t = Math.floor(Date.now() / 1800000);
+  document.querySelectorAll('#v-reg img[data-src]').forEach(im => { im.src = im.dataset.src + '?t=' + t; });
+}
+
+// ---------- mi lectura ----------
+const LECT = 'tablero-lectura';
+const leerLect = () => { try { return JSON.parse(localStorage.getItem(LECT) || '{}'); } catch (e) { return {}; } };
+async function verLectura() {
+  const dia = hoyLima(); const L = leerLect();
+  $('lect-dia').textContent = `Lectura del ${fmtDia(dia)}`;
+  $('lect-texto').value = L[dia]?.texto || '';
+  const previas = Object.keys(L).filter(d => d !== dia).sort().reverse();
+  const out = [];
+  for (const d of previas.slice(0, 20)) {
+    const [a, b] = await Promise.all([emaDia(d), emaDia(sumarDia(d, 1))]);
+    const tot = estaciones.filter(s => s.zona === 'norte').map(s => { const v = horaria(a?.[s.cod], b?.[s.cod], 'pp').filter(x => x != null); return { s, mm: v.length >= 22 ? r1(v.reduce((p, q) => p + q, 0)) : null }; }).filter(x => x.mm != null).sort((p, q) => q.mm - p.mm);
+    const obs = tot.length ? `Lo que pasó en el norte: lluvia en ${tot.filter(x => x.mm >= 1).length} de ${tot.length} estaciones; máximo ${tot[0].mm} mm en ${esc(tot[0].s.nom)}.` : 'Sin datos de estaciones para ese día.';
+    out.push(`<article class="card"><h3>${fmtDia(d)}</h3><p class="lect">${esc(L[d].texto)}</p><p class="sin">${obs}</p></article>`);
+  }
+  $('lect-previas').innerHTML = out.join('') || '<p class="sin">Aún no hay lecturas anteriores en este equipo.</p>';
+}
+function guardarLectura() {
+  const L = leerLect(); const t = $('lect-texto').value.trim();
+  if (t) L[hoyLima()] = { texto: t, hora: ahoraLima().toISOString().slice(11, 16) }; else delete L[hoyLima()];
+  localStorage.setItem(LECT, JSON.stringify(L));
+  $('lect-ok').textContent = 'Guardado en este equipo a las ' + ahoraLima().toISOString().slice(11, 16) + '.';
+}
+function copiarLecturas() {
+  const L = leerLect();
+  const txt = Object.keys(L).sort().map(d => `${d}\n${L[d].texto}`).join('\n\n');
+  navigator.clipboard?.writeText(txt).then(() => { $('lect-ok').textContent = 'Copiado. Puedes pegarlo en Duet o en una nota.'; });
+}
+
+// ---------- hoy ----------
+async function verHoy() {
+  const cont = $('hoy-cards');
+  cont.innerHTML = '<p class="sin">Armando el resumen…</p>';
+  const hs = horasDesde(estado.ultima_senamhi);
+  const viejo = hs != null && hs > 14;
+  const [n24, l24] = await Promise.all([lluvia24('norte'), lluvia24('lima')]);
+  const vz = await Promise.race([vivoZona.norte, Promise.resolve(null)]);
+  const datos = `<p>${vz?.ok ? `SENAMHI en vivo: ${vz.ok} de ${vz.n} estaciones del norte respondieron a las ${vz.hora}.` : 'SENAMHI no respondió en vivo desde esta conexión; se usa lo guardado.'}</p><p class="${viejo ? 'alerta' : 'sin'}">Último guardado del historial desde la PC: ${estado.ultima_senamhi || 'sin registro'}${hs != null ? ` (hace ${Math.round(hs)} h)` : ''}.${viejo ? ' Lleva más de 14 h: revisa que la PC esté suspendida y no apagada.' : ''}</p>`;
+  const lista = (arr, n) => arr.length ? `<ol class="top">${arr.slice(0, n).map(f => `<li><span>${esc(f.s.nom)} <span class="sin">${esc(cu(f.s).cuenca)}</span></span><b style="${colorLluvia(f.mm)}">${f.mm} mm</b></li>`).join('')}</ol>` : '<p class="sin">Sin datos.</p>';
+  const llovN = n24.filter(f => f.mm >= 1).length;
+  const cards = [];
+  cards.push(tarjeta('Estado de los datos', datos));
+  cards.push(tarjeta(`Lluvia en las últimas 24 h, costa norte`, `<p class="sin">Llovió (1 mm o más) en ${llovN} de ${n24.length} estaciones.</p>` + lista(n24, 6), ['#norte', 'Ver todas las estaciones del norte']));
+  cards.push(tarjeta('Lluvia en las últimas 24 h, Lima', lista(l24, 3), ['#lima', 'Ver Lima']));
+  const pts = puntosConCoord().filter(p => ['SPME', 'SPUR', '472F6540', 'SPHI', 'SPJC'].includes(p.id));
+  const [ens, cv, wpc] = await Promise.all([probEnsamble(pts, 3), paresConv('norte', hoyLima()), getJSON('data/wpc/fxsa21.json')]);
+  if (ens) {
+    const d = ens[0].porDia.map(x => x.dia);
+    cards.push(tarjeta('Probabilidad de más de 10 mm (ensamble de ECMWF)', `<table class="tabla mini"><tr><th></th>${d.map(x => `<th>${fmtDia(x)}</th>`).join('')}</tr>${ens.map(e => `<tr><td>${esc(e.p.nom.replace(/ \(.*\)/, ''))}</td>${e.porDia.map(x => `<td style="${colorProb(x.p10)}">${x.p10} %</td>`).join('')}</tr>`).join('')}</table>`, ['#modelos', 'Ver pronóstico y tendencia entre corridas']));
+  }
+  const dif = cv.pares.filter(p => p.nmal).sort((a, b) => b.nmal - a.nmal);
+  cards.push(tarjeta('Convencional contra automática (norte)', dif.length ? `<p>${dif.length} de ${cv.pares.length} pares con diferencias en la última semana: ${dif.slice(0, 6).map(p => `${esc(p.c.nom)} (${p.nmal})`).join(', ')}.</p>` : `<p>Los ${cv.pares.length} pares coinciden en los días completos.</p>`, ['#norte', 'Ver la tabla de comparación']));
+  if (wpc?.[0]) {
+    const p1 = wpc[0].texto.split(/\n\s*\n/).find(x => /peru|ecuador|guayaquil/i.test(x)) || wpc[0].texto.split(/\n\s*\n/)[3] || '';
+    cards.push(tarjeta('Mesa de Sudamérica de WPC (NOAA)', `<p class="sin">Emitida el ${esc(wpc[0].emision)}. Párrafo sobre Ecuador y Perú:</p><blockquote>${esc(p1.replace(/\s+/g, ' ').trim())}</blockquote>`, ['#regional', 'Ver la discusión completa y los mapas']));
+  }
+  cards.push(tarjeta('Avisos oficiales', '<p>Los avisos vigentes son del SENAMHI.</p>', ['https://observatorio.senamhi.gob.pe/avisos/avisos-meteorologicos', 'Abrir avisos del SENAMHI']));
+  const L = leerLect()[hoyLima()];
+  cards.push(tarjeta('Mi lectura de hoy', L ? `<p class="lect">${esc(L.texto)}</p>` : '<p class="sin">Todavía no escribes tu lectura de hoy.</p>', ['#lectura', L ? 'Editar' : 'Escribirla']));
+  cont.innerHTML = cards.join('');
+}
+
+// ---------- estaciones en tarjetas para el celular ----------
+function tarjetasEma(filas, varEma, ultima) {
+  const max = Math.max(1, ...filas.flatMap(f => f.h.filter(x => x != null)));
+  return conGruposCards(filas, f => {
+    const barras = f.h.map((x, i) => x == null ? `<i class="${i <= ultima ? 'nd' : 'vac'}"></i>` : `<i style="height:${Math.max(2, Math.min(100, varEma === 'pp' ? 100 * x / max : 100 * (x - 10) / 30))}%;${varEma === 'pp' ? colorLluvia(x) : colorTemp(x)}" title="${i}h: ${x}"></i>`).join('');
+    return `<div class="est"><div class="est-n">${etiq(f.s)}</div><div class="est-t" style="${varEma === 'pp' ? colorLluvia(f.tot) : ''}">${f.tot == null ? '' : f.tot + (varEma === 'pp' ? ' mm' : ' °C')}</div><div class="barras">${barras}</div></div>`;
+  });
+}
+function conGruposCards(filas, fila) {
+  let ult = null, html = '';
+  for (const f of filas) { const c = cu(f.s); if (c.cuenca !== ult) { html += `<h4 class="cuenca">${c.cuenca.startsWith('Intercuenca') ? '' : 'Cuenca '}${esc(c.cuenca)}</h4>`; ult = c.cuenca; } html += fila(f); }
+  return html;
+}
+
 // ---------- navegación ----------
 function ruta() {
-  const h = location.hash.slice(1) || 'lima';
+  const h = location.hash.slice(1) || 'hoy';
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h));
-  for (const s of ['v-ema', 'v-aero', 'v-mod', 'v-sat', 'v-her']) $(s).hidden = true;
+  for (const s of ['v-hoy', 'v-glo', 'v-reg', 'v-ema', 'v-aero', 'v-ingr', 'v-mod', 'v-verif', 'v-sat', 'v-lect', 'v-her']) $(s).hidden = true;
   graficos.length = 0;
   if (h === 'lima' || h === 'norte') { $('v-ema').hidden = false; verEma(h); }
+  else if (h === 'hoy') { $('v-hoy').hidden = false; verHoy(); }
+  else if (h === 'global') { $('v-glo').hidden = false; const t = Math.floor(Date.now() / 3600e3); document.querySelectorAll('#v-glo img[data-src]').forEach(im => { im.src = im.dataset.src + '?t=' + t; }); }
+  else if (h === 'regional') { $('v-reg').hidden = false; verRegional(); }
   else if (h === 'aeropuertos') { $('v-aero').hidden = false; verAero(); }
-  else if (h === 'modelos') { $('v-mod').hidden = false; verModelos(); }
+  else if (h === 'ingredientes') { $('v-ingr').hidden = false; verIngr(); }
+  else if (h === 'modelos') { $('v-mod').hidden = false; verProb(); verModelos(); }
+  else if (h === 'verificacion') { $('v-verif').hidden = false; verVerif(); }
+  else if (h === 'lectura') { $('v-lect').hidden = false; verLectura(); }
   else if (h === 'herramientas') { $('v-her').hidden = false; }
   else if (h === 'satelite') { $('v-sat').hidden = false; verSat(+($('sat-sel').dataset.i || 0)); }
+  scrollTo(0, 0);
 }
 
 async function inicio() {
@@ -355,7 +611,7 @@ async function inicio() {
   cuencas = (await getJSON('data/cuencas.json')) || {};
   conv = (await getJSON('data/convencionales.json')) || {};
   const f = estado.fuentes || {};
-  $('estado').textContent = `Datos actualizados el ${estado.corrida} (hora de Lima). Estaciones SENAMHI: ${f.ema_senamhi || '?'}. METAR: ${f.metar || '?'}.`;
+  $('estado').textContent = `Historial de estaciones guardado: ${estado.ultima_senamhi || '?'} · METAR y WPC: ${estado.corrida} (hora de Lima).`;
   const dias = [...new Set([hoyLima(), sumarDia(hoyLima(), -1), ...(estado.dias_ema || [])])].sort().reverse();
   $('dia').innerHTML = dias.map(d => `<option value="${d}">${fmtDia(d)}${d === hoyLima() ? ' (hoy)' : ''}</option>`).join('');
   const diasM = [...new Set([hoyLima(), ...(estado.dias_metar || [])])].sort().reverse();
@@ -371,6 +627,14 @@ async function inicio() {
   $('variable').addEventListener('change', verModelos);
   $('var-ema').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; varEma = b.dataset.v; document.querySelectorAll('#var-ema button').forEach(x => x.classList.toggle('on', x === b)); verEma(zonaActual); });
   $('sat-sel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('sat-sel').dataset.i = b.dataset.i; verSat(+b.dataset.i); });
+  $('vista-ema').addEventListener('click', () => { const t = !$('tarjetas-ema').hidden; vistaEma = t ? 'matriz' : 'tarjetas'; verEma(zonaActual); });
+  $('ingr-punto').addEventListener('change', verIngr);
+  $('verif-dia').innerHTML = [1, 2, 3, 4, 5, 6].map(n => sumarDia(hoyLima(), -n)).filter(d => (estado.dias_ema || []).includes(d)).map(d => `<option value="${d}">${fmtDia(d)}</option>`).join('');
+  $('verif-zona').addEventListener('change', verVerif);
+  $('verif-dia').addEventListener('change', verVerif);
+  $('wpc-sel').addEventListener('change', verRegional);
+  $('lect-guardar').addEventListener('click', () => { guardarLectura(); verLectura(); });
+  $('lect-copiar').addEventListener('click', copiarLecturas);
   addEventListener('hashchange', ruta);
   ruta();
 }
