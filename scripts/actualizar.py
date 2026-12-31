@@ -78,7 +78,11 @@ def estaciones():
             s = json.loads(m.group(0))
         except ValueError:
             continue
-        if s.get("ico") != "M" or s.get("cate") not in ("EMA", "EAMA"):
+        # Meteorologicas automaticas y tambien hidrologicas automaticas: muchas EHA publican
+        # lluvia horaria en el mismo grafico cuando se piden con tipo_esta=M.
+        ok_m = s.get("ico") == "M" and s.get("cate") in ("EMA", "EAMA")
+        ok_h = s.get("ico") == "H" and s.get("cate") in ("EHA", "EHMA")
+        if not (ok_m or ok_h):
             continue
         z = zona_de(float(s["lat"]), float(s["lon"]))
         if z:

@@ -115,7 +115,7 @@ function conGrupos(filas, fila, ncol) {
   }
   return html;
 }
-const etiq = s => { const c = cu(s); return `${esc(s.nom)} <span class="alt" title="Parte ${c.tramo || 'sin dato'} de la cuenca">${c.alt == null ? 's/d' : c.alt + ' m'} · ${c.tramo ? TRAMO[c.tramo] : '?'}</span>`; };
+const etiq = s => { const c = cu(s); return `${esc(s.nom)} <span class="alt" title="Parte ${c.tramo || 'sin dato'} de la cuenca">${c.alt == null ? 's/d' : c.alt + ' m'} · ${c.tramo ? TRAMO[c.tramo] : '?'}${(s.cate || '').startsWith('EH') ? ' · H' : ''}</span>`; };
 async function verEma(zona) {
   zonaActual = zona;
   const dia = $('dia').value || hoyLima();

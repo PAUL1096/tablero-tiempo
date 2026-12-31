@@ -355,5 +355,159 @@
   "alt": 253,
   "tramo": "baja",
   "uh": "137554"
+ },
+ "47278214": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 867,
+  "tramo": "media",
+  "uh": "137554"
+ },
+ "212607": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 394,
+  "tramo": "baja",
+  "uh": "137554"
+ },
+ "212700": {
+  "cuenca": "Lurín",
+  "orden": 6,
+  "alt": 1021,
+  "tramo": "media",
+  "uh": "1375534"
+ },
+ "472E24B0": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 944,
+  "tramo": "media",
+  "uh": "137554"
+ },
+ "47E0D438": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 116,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "47E0E1A2": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 340,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "47E01126": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": 160,
+  "tramo": "baja",
+  "uh": "1394"
+ },
+ "47E037CA": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 212,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "47E9177A": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 225,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "4724A3F6": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": 37,
+  "tramo": "baja",
+  "uh": "1394"
+ },
+ "47E074C0": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 303,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "47E09732": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 134,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "47E0F2D4": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 461,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "210803": {
+  "cuenca": "Motupe",
+  "orden": 8,
+  "alt": 2145,
+  "tramo": "alta",
+  "uh": "137772"
+ },
+ "47E0C74E": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 385,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "47E0B1DE": {
+  "cuenca": "Chira",
+  "orden": 4,
+  "alt": 12,
+  "tramo": "baja",
+  "uh": "138"
+ },
+ "47E024BC": {
+  "cuenca": "Tumbes",
+  "orden": 2,
+  "alt": 10,
+  "tramo": "baja",
+  "uh": "1394"
+ },
+ "47E0415A": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 91,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "47E067B6": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 156,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "47E08444": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 240,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "105136": {
+  "cuenca": "Chamaya (Huancabamba, vertiente del Atlántico)",
+  "orden": 6,
+  "alt": 1257,
+  "tramo": "media",
+  "uh": "49896"
+ },
+ "47E0522C": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 60,
+  "tramo": "baja",
+  "uh": "1378"
  }
 }
