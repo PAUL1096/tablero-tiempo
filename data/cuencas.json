@@ -183,7 +183,7 @@
  },
  "472FE354": {
   "cuenca": "Chamaya (Huancabamba, vertiente del Atlántico)",
-  "orden": 6,
+  "orden": 11,
   "alt": 1959,
   "tramo": "alta",
   "uh": "49896"
@@ -498,7 +498,7 @@
  },
  "105136": {
   "cuenca": "Chamaya (Huancabamba, vertiente del Atlántico)",
-  "orden": 6,
+  "orden": 11,
   "alt": 1257,
   "tramo": "media",
   "uh": "49896"
