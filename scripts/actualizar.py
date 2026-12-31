@@ -64,6 +64,12 @@ def zona_de(lat, lon):
     return None
 
 
+EXTRA = [
+    {"cod": "105134", "nom": "Piura", "cate": "EMA", "lat": -5.19323, "lon": -80.62098, "zona": "norte"},
+    {"cod": "112208", "nom": "Santa Anita", "cate": "EMA", "lat": -12.04302, "lon": -76.97144, "zona": "lima"},
+]
+
+
 def estaciones():
     html = bajar(MAPA)
     est = []
@@ -78,6 +84,11 @@ def estaciones():
         if z:
             est.append({"cod": s["cod"], "nom": s["nom"].title(), "cate": s["cate"],
                         "lat": s["lat"], "lon": s["lon"], "zona": z})
+    # Estaciones automaticas que SENAMHI no muestra en el mapa publico, pero cuyo grafico si responde.
+    ya = {s["cod"] for s in est}
+    for s in EXTRA:
+        if s["cod"] not in ya:
+            est.append(dict(s))
     est.sort(key=lambda s: (s["zona"], s["nom"]))
     return est
 

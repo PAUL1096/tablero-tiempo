@@ -341,5 +341,19 @@
   "alt": 42,
   "tramo": "baja",
   "uh": "137771"
+ },
+ "105134": {
+  "cuenca": "Piura",
+  "orden": 5,
+  "alt": 35,
+  "tramo": "baja",
+  "uh": "1378"
+ },
+ "112208": {
+  "cuenca": "Rímac",
+  "orden": 4,
+  "alt": 253,
+  "tramo": "baja",
+  "uh": "137554"
  }
 }
