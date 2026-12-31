@@ -102,7 +102,7 @@ function colorTemp(x) {
   return `background:rgb(${r},${Math.max(60, g)},${b});color:${t > 0.75 ? '#fff' : '#16202a'}`;
 }
 
-let zonaActual = 'lima', varEma = 'pp', vistaEma = 'auto';
+let zonaActual = 'lima', varEma = 'pp', vistaEma = 'auto', subEma = 'horas', wpcIngles = false;
 const TRAMO = { baja: 'B', media: 'M', alta: 'A' };
 const cu = s => cuencas[s.cod] || { cuenca: 'Sin cuenca asignada', orden: 99, alt: null, tramo: null };
 const porCuenca = (a, b) => (cu(a.s).orden - cu(b.s).orden) || ((cu(b.s).alt ?? -1) - (cu(a.s).alt ?? -1));
@@ -423,11 +423,11 @@ async function verProb() {
   $('prob-nota').textContent = `Ensamble de ECMWF (${ens[0].porDia[0].n} miembros), lluvia del día de 00 a 24 h de Lima. En cada casilla: probabilidad de superar 10 mm y, debajo, la mediana y el percentil 90 de los miembros.`;
   $('tabla-prob').innerHTML = `<tr><th class="name"></th>${dias.map(d => `<th>${fmtDia(d)}</th>`).join('')}</tr>` +
     ens.map(e => `<tr><td class="name">${esc(e.p.nom)}</td>${e.porDia.map(d => `<td style="${colorProb(d.p10)}" title="≥1 mm: ${d.p1} %, ≥10 mm: ${d.p10} %, ≥25 mm: ${d.p25} %, ≥50 mm: ${d.p50} %">${d.p10 ?? ''} %<br><span class="mini">${d.med} · ${d.p90}</span></td>`).join('')}</tr>`).join('');
-  const fila = (t, nom) => t ? t.map(x => `<tr><td class="name">${esc(x.p.nom)}</td><td>${x.ante ?? '–'}</td><td>${x.ayer ?? '–'}</td><td><b>${x.hoy ?? '–'}</b></td><td>${x.hoy != null && x.ayer != null ? (x.hoy - x.ayer > 0 ? '▲ ' : x.hoy - x.ayer < 0 ? '▼ ' : '= ') + r1(Math.abs(x.hoy - x.ayer)) : ''}</td></tr>`).join('') : `<tr><td colspan="5" class="sin">Sin respuesta para ${nom}.</td></tr>`;
-  const cab = `<tr><th class="name"></th><th>Corrida de anteayer</th><th>De ayer</th><th>De hoy</th><th>Cambio</th></tr>`;
-  $('tabla-tend-gfs').innerHTML = cab + fila(tg, 'GFS');
-  $('tabla-tend-ecm').innerHTML = cab + fila(te, 'ECMWF');
-  $('tend-titulo').textContent = `Lluvia prevista para mañana ${fmtDia(sumarDia(hoyLima(), 1))} (mm), según corridas sucesivas`;
+  const v = x => x ?? '–';
+  const cambio = x => x && x.hoy != null && x.ayer != null ? (x.hoy > x.ayer ? '▲' : x.hoy < x.ayer ? '▼' : '=') : '';
+  $('tabla-tend').innerHTML = `<tr><th></th><th colspan="4" style="color:#d35400">GFS</th><th colspan="4" style="color:#1f6fb5">ECMWF</th></tr><tr><th class="name"></th>${'<th>Anteayer</th><th>Ayer</th><th>Hoy</th><th></th>'.repeat(2)}</tr>` +
+    pts.map((p, i) => { const g = tg?.[i], e = te?.[i]; return `<tr><td>${esc(p.nom.replace(/ \(.*\)/, ''))}</td><td>${v(g?.ante)}</td><td>${v(g?.ayer)}</td><td><b>${v(g?.hoy)}</b></td><td>${cambio(g)}</td><td>${v(e?.ante)}</td><td>${v(e?.ayer)}</td><td><b>${v(e?.hoy)}</b></td><td>${cambio(e)}</td></tr>`; }).join('');
+  $('tend-titulo').textContent = `Lluvia prevista para mañana ${fmtDia(sumarDia(hoyLima(), 1))} (mm), corrida tras corrida`;
 }
 
 // ---------- ingredientes ----------
@@ -435,7 +435,7 @@ const INGR = [
   ['total_column_integrated_water_vapour', 'Humedad: agua precipitable (mm)', 'Cuánta agua hay en la columna. En la costa norte, valores sobre 50 mm acompañan los días de lluvia fuerte en eventos cálidos.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
   ['relative_humidity_700hPa', 'Humedad en niveles medios: HR en 700 hPa (%)', 'Aire seco en niveles medios frena la convección profunda aunque haya humedad abajo.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
   ['cape', 'Inestabilidad: CAPE (J/kg)', 'Energía disponible para que una burbuja suba. Pocas centenas bastan en el trópico si hay humedad y disparo.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
-  ['convective_inhibition', 'Freno: inhibición convectiva, CIN (J/kg)', 'Energía que hay que vencer para iniciar la convección. Más negativo, más freno (típico bajo la inversión de la costa).', ['gfs_seamless']],
+  ['convective_inhibition', 'Freno: inhibición convectiva, CIN (J/kg)', 'Energía que hay que vencer para iniciar la convección. Cuanto más alto el valor, más freno (típico bajo la inversión de la costa).', ['gfs_seamless']],
   ['wind_speed_850hPa', 'Ascenso y aporte: viento en 850 hPa (km/h)', 'Flujo de niveles bajos que trae la humedad del Pacífico o de la Amazonía; mira la dirección en el detalle.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
   ['wind_speed_200hPa', 'Altura: viento en 200 hPa (km/h)', 'Viento en altura; la divergencia en 200 hPa favorece el ascenso de gran escala.', ['gfs_seamless', 'ecmwf_ifs025', 'icon_seamless']],
 ];
@@ -451,16 +451,18 @@ async function verIngr() {
   $('ingr-nota').textContent = `Punto del modelo: ${r.latitude.toFixed(2)}, ${r.longitude.toFixed(2)}. La línea vertical marca ahora.`;
   const xs = r.hourly.time.map(t => Date.parse(t + 'Z') / 1000);
   const ahora = Date.now() / 1000;
-  const linea = { hooks: { draw: [u => { const x = u.valToPos(ahora, 'x', true); const c = u.ctx; c.save(); c.strokeStyle = '#888'; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, u.bbox.top); c.lineTo(x, u.bbox.top + u.bbox.height); c.stroke(); c.restore(); }] }, height: esCelular() ? 190 : 230 };
+  const linea = { hooks: { draw: [u => { const x = u.valToPos(ahora, 'x', true); const c = u.ctx; c.save(); c.strokeStyle = '#888'; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, u.bbox.top); c.lineTo(x, u.bbox.top + u.bbox.height); c.stroke(); c.restore(); }] }, height: esCelular() ? 180 : 190 };
   const g = $('g-ingr');
   const lluvia = MODELOS.map(m => r.hourly[`precipitation_${m[0]}`] || xs.map(() => null));
-  grafico(g, 'Resultado: lluvia por hora (mm)', [xs, ...lluvia], MODELOS.map(m => ({ label: m[1], stroke: m[2] })), linea);
+  const celda = () => { const c = document.createElement('div'); c.className = 'celda'; g.appendChild(c); return c; };
+  grafico(celda(), 'Resultado: lluvia por hora (mm)', [xs, ...lluvia], MODELOS.map(m => ({ label: m[1], stroke: m[2] })), linea);
   for (const [v, tit, expl, mods] of INGR) {
     const ms = MODELOS.filter(m => mods.includes(m[0]));
     const data = [xs, ...ms.map(m => r.hourly[`${v}_${m[0]}`] || xs.map(() => null))];
     if (data.slice(1).every(s => s.every(y => y == null))) continue;
-    g.insertAdjacentHTML('beforeend', `<p class="nota expl">${esc(expl)}</p>`);
-    grafico(g, tit, data, ms.map(m => ({ label: m[1], stroke: m[2] })), linea);
+    const c = celda();
+    grafico(c, tit, data, ms.map(m => ({ label: m[1], stroke: m[2] })), linea);
+    c.insertAdjacentHTML('beforeend', `<p class="nota expl">${esc(expl)}</p>`);
   }
 }
 
@@ -503,7 +505,11 @@ async function verRegional() {
   const sel = $('wpc-sel');
   if (!sel.options.length) sel.innerHTML = h.map((x, i) => `<option value="${i}">${esc(x.emision)}</option>`).join('');
   const x = h[+sel.value || 0];
-  $('wpc-texto').textContent = x ? x.texto : 'Todavía no hay discusiones guardadas.';
+  const es = x?.texto_es && !wpcIngles;
+  $('wpc-idioma').hidden = !x?.texto_es;
+  $('wpc-idioma').textContent = wpcIngles ? 'Ver en español' : 'Ver el original en inglés';
+  $('wpc-aviso').textContent = x ? (es ? 'Traducción automática al español, revisada solo por formato. Ante una duda, manda el original.' : x.texto_es ? 'Original en inglés.' : 'Aún sin traducción: se traduce en la PC a las 06:30 y 18:30.') : '';
+  $('wpc-texto').innerHTML = x ? (es ? x.texto_es : x.texto).split(/\n\s*\n/).map(q => `<p>${esc(q.trim()).replace(/\n/g, '<br>')}</p>`).join('') : 'Todavía no hay discusiones guardadas.';
   const t = Math.floor(Date.now() / 1800000);
   document.querySelectorAll('#v-reg img[data-src]').forEach(im => { im.src = im.dataset.src + '?t=' + t; });
 }
@@ -561,8 +567,9 @@ async function verHoy() {
   const dif = cv.pares.filter(p => p.nmal).sort((a, b) => b.nmal - a.nmal);
   cards.push(tarjeta('Convencional contra automática (norte)', dif.length ? `<p>${dif.length} de ${cv.pares.length} pares con diferencias en la última semana: ${dif.slice(0, 6).map(p => `${esc(p.c.nom)} (${p.nmal})`).join(', ')}.</p>` : `<p>Los ${cv.pares.length} pares coinciden en los días completos.</p>`, ['#norte', 'Ver la tabla de comparación']));
   if (wpc?.[0]) {
-    const p1 = wpc[0].texto.split(/\n\s*\n/).find(x => /peru|ecuador|guayaquil/i.test(x)) || wpc[0].texto.split(/\n\s*\n/)[3] || '';
-    cards.push(tarjeta('Mesa de Sudamérica de WPC (NOAA)', `<p class="sin">Emitida el ${esc(wpc[0].emision)}. Párrafo sobre Ecuador y Perú:</p><blockquote>${esc(p1.replace(/\s+/g, ' ').trim())}</blockquote>`, ['#regional', 'Ver la discusión completa y los mapas']));
+    const txt = wpc[0].texto_es || wpc[0].texto;
+    const p1 = txt.split(/\n\s*\n/).find(x => /per[uú]|ecuador|guayaquil/i.test(x)) || txt.split(/\n\s*\n/)[3] || '';
+    cards.push(tarjeta('Mesa de Sudamérica de WPC (NOAA)', `<p class="sin">Emitida el ${esc(wpc[0].emision)}. Párrafo sobre Ecuador y Perú${wpc[0].texto_es ? ' (traducido)' : ''}:</p><blockquote>${esc(p1.replace(/\s+/g, ' ').trim())}</blockquote>`, ['#regional', 'Ver la discusión completa y los mapas']));
   }
   cards.push(tarjeta('Avisos oficiales', '<p>Los avisos vigentes son del SENAMHI.</p>', ['https://observatorio.senamhi.gob.pe/avisos/avisos-meteorologicos', 'Abrir avisos del SENAMHI']));
   const L = leerLect()[hoyLima()];
@@ -582,6 +589,19 @@ function conGruposCards(filas, fila) {
   let ult = null, html = '';
   for (const f of filas) { const c = cu(f.s); if (c.cuenca !== ult) { html += `<h4 class="cuenca">${c.cuenca.startsWith('Intercuenca') ? '' : 'Cuenca '}${esc(c.cuenca)}</h4>`; ult = c.cuenca; } html += fila(f); }
   return html;
+}
+
+function mostrarSub() {
+  document.querySelectorAll('#ema-sub button').forEach(x => x.classList.toggle('on', x.dataset.s === subEma));
+  for (const s of ['horas', 'dias', 'conv']) $('ema-' + s).hidden = s !== subEma;
+}
+// Las notas largas y fijas se pliegan en «Cómo leer esto» para no empujar los datos hacia abajo.
+function plegarNotas() {
+  document.querySelectorAll('p.nota:not([id])').forEach(p => {
+    if (p.textContent.length < 170 || p.closest('.card')) return;
+    const d = document.createElement('details'); d.className = 'ayuda';
+    d.innerHTML = '<summary>Cómo leer esto</summary>'; p.replaceWith(d); d.appendChild(p);
+  });
 }
 
 // ---------- navegación ----------
@@ -635,6 +655,9 @@ async function inicio() {
   $('wpc-sel').addEventListener('change', verRegional);
   $('lect-guardar').addEventListener('click', () => { guardarLectura(); verLectura(); });
   $('lect-copiar').addEventListener('click', copiarLecturas);
+  $('ema-sub').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; subEma = b.dataset.s; mostrarSub(); });
+  $('wpc-idioma').addEventListener('click', () => { wpcIngles = !wpcIngles; verRegional(); });
+  plegarNotas();
   addEventListener('hashchange', ruta);
   ruta();
 }
