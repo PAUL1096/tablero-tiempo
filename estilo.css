@@ -128,3 +128,8 @@ details.ayuda .nota{margin:4px 0 8px}
 .matriz td{height:25px}
 .matriz tr.grupo td{padding-top:6px;padding-bottom:0;height:20px}
 .matriz.prob td{height:38px}
+
+.mapa-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(260px,1fr);gap:18px;align-items:start}
+#mapa{height:calc(100vh - 230px);min-height:420px;border:1px solid var(--line);border-radius:8px}
+#mapa-ley h3{margin-top:0}
+@media (max-width:900px){.mapa-grid{grid-template-columns:1fr}#mapa{height:60vh}}

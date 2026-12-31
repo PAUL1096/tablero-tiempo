@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
@@ -112,6 +113,7 @@
       </div>
       <div class="seg" id="ema-sub">
         <button data-s="horas" class="on">Por hora</button>
+        <button data-s="mapa">Mapa</button>
         <button data-s="dias">Últimos 7 días</button>
         <button data-s="conv">Convencional y automática</button>
       </div>
@@ -124,6 +126,9 @@
     <div class="scroll" id="matriz-wrap"><table class="matriz" id="matriz"></table></div>
     <div id="tarjetas-ema" hidden></div>
     <div id="sinlluvia"></div>
+    </div>
+    <div id="ema-mapa" class="sub-ema" hidden>
+    <div class="mapa-grid"><div id="mapa"></div><div id="mapa-ley"></div></div>
     </div>
     <div id="ema-dias" class="sub-ema" hidden>
     <h3>Lluvia por día, últimos 7 días (00 a 24 h)</h3>
@@ -250,6 +255,7 @@
 <footer class="wrap"><p class="nota">Tablero personal de análisis. No es un producto oficial; los avisos y pronósticos oficiales son del SENAMHI. Código y datos: <a href="https://github.com/PAUL1096/tablero-tiempo">github.com/PAUL1096/tablero-tiempo</a>.</p></footer>
 
 <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.30/dist/uPlot.iife.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

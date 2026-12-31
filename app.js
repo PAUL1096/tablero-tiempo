@@ -102,6 +102,7 @@ function colorTemp(x) {
   return `background:rgb(${r},${Math.max(60, g)},${b});color:${t > 0.75 ? '#fff' : '#16202a'}`;
 }
 
+let ultFilas = null, mapa = null, capaMapa = null;
 let zonaActual = 'lima', varEma = 'pp', vistaEma = 'auto', subEma = 'horas', wpcIngles = false;
 const TRAMO = { baja: 'B', media: 'M', alta: 'A' };
 const cu = s => cuencas[s.cod] || { cuenca: 'Sin cuenca asignada', orden: 99, alt: null, tramo: null };
@@ -157,6 +158,8 @@ async function verEma(zona) {
   $('vista-ema').textContent = enTarjetas ? 'Ver como matriz' : 'Ver como tarjetas';
   if (enTarjetas) $('tarjetas-ema').innerHTML = `<p class="sin">Barras: ${varEma === 'pp' ? 'lluvia' : 'temperatura'} de cada hora, de 0 a 24 h. A la derecha, ${varEma === 'pp' ? 'el total' : 'la máxima'}.</p>` + tarjetasEma(conDato, varEma, ultima);
   $('sinlluvia').innerHTML = sinDato.length ? `<p class="sin">Sin dato de ${varEma === 'pp' ? 'lluvia' : 'temperatura'} en el gráfico público ese día: ${sinDato.map(f => esc(f.s.nom)).join(', ')}.</p>` : '';
+  ultFilas = { zona, dia, filas: conDato, sinDato };
+  if (subEma === 'mapa') verMapa();
   await verDias(zona, dia);
   await verConv(zona, dia);
 }
@@ -593,7 +596,33 @@ function conGruposCards(filas, fila) {
 
 function mostrarSub() {
   document.querySelectorAll('#ema-sub button').forEach(x => x.classList.toggle('on', x.dataset.s === subEma));
-  for (const s of ['horas', 'dias', 'conv']) $('ema-' + s).hidden = s !== subEma;
+  for (const s of ['horas', 'mapa', 'dias', 'conv']) $('ema-' + s).hidden = s !== subEma;
+  if (subEma === 'mapa') verMapa();
+}
+// Mapa de estaciones: círculo por estación, color y tamaño según el total del día (o la máxima, en temperatura).
+function verMapa() {
+  if (!ultFilas || typeof L === 'undefined') { $('mapa-ley').innerHTML = '<p class="sin">No cargó la librería del mapa.</p>'; return; }
+  if (!mapa) {
+    mapa = L.map('mapa', { scrollWheelZoom: false });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 13, attribution: '© OpenStreetMap' }).addTo(mapa);
+  }
+  setTimeout(() => mapa.invalidateSize(), 0);
+  if (capaMapa) capaMapa.remove();
+  const pp = varEma === 'pp', col = pp ? colorLluvia : colorTemp;
+  const fondo = st => (st.match(/background:([^;]+)/) || [])[1] || '#fff';
+  capaMapa = L.layerGroup().addTo(mapa);
+  const pts = [];
+  for (const f of ultFilas.filas) {
+    const s = f.s; if (s.lat == null) continue; pts.push([s.lat, s.lon]);
+    const r = pp ? 5 + Math.min(14, Math.sqrt(f.tot || 0) * 1.6) : 8;
+    L.circleMarker([s.lat, s.lon], { radius: r, color: '#16202a', weight: 1, fillColor: f.tot ? fondo(col(f.tot)) : '#fff', fillOpacity: .9 })
+      .bindTooltip(`<b>${esc(s.nom)}</b><br>${esc(cu(s).cuenca)} · ${cu(s).alt ?? 's/d'} m<br>${f.tot ?? ''} ${pp ? 'mm' : '°C'}`).addTo(capaMapa);
+  }
+  for (const f of ultFilas.sinDato) { const s = f.s; if (s.lat == null) continue; pts.push([s.lat, s.lon]);
+    L.circleMarker([s.lat, s.lon], { radius: 4, color: '#9aa4ad', weight: 1, fillColor: '#fff', fillOpacity: 1, dashArray: '2' }).bindTooltip(`${esc(s.nom)}: sin dato`).addTo(capaMapa); }
+  if (pts.length && !mapa._ajustado?.[ultFilas.zona]) { mapa.fitBounds(pts, { padding: [20, 20] }); mapa._ajustado = { ...(mapa._ajustado || {}), [ultFilas.zona]: 1 }; }
+  const top = [...ultFilas.filas].sort((a, b) => (b.tot ?? -99) - (a.tot ?? -99)).slice(0, 12);
+  $('mapa-ley').innerHTML = `<h3>${fmtDia(ultFilas.dia)}: ${pp ? 'lluvia del día' : 'temperatura máxima'}</h3><p class="sin">${pp ? 'Color y tamaño según el total.' : 'Color según la máxima.'} Pasa el dedo o el puntero por un círculo para ver la estación. Gris punteado: sin dato.</p><ol class="top">${top.map(f => `<li><span>${esc(f.s.nom)} <span class="sin">${esc(cu(f.s).cuenca)}</span></span><b style="${col(f.tot)}">${f.tot} ${pp ? 'mm' : '°C'}</b></li>`).join('')}</ol>`;
 }
 // Las notas largas y fijas se pliegan en «Cómo leer esto» para no empujar los datos hacia abajo.
 function plegarNotas() {
@@ -606,7 +635,8 @@ function plegarNotas() {
 
 // ---------- navegación ----------
 function ruta() {
-  const h = location.hash.slice(1) || 'hoy';
+  const [h, sub] = (location.hash.slice(1) || 'hoy').split('/');
+  if (sub && ['horas', 'mapa', 'dias', 'conv'].includes(sub)) { subEma = sub; mostrarSub(); }
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h));
   for (const s of ['v-hoy', 'v-glo', 'v-reg', 'v-ema', 'v-aero', 'v-ingr', 'v-mod', 'v-verif', 'v-sat', 'v-lect', 'v-her']) $(s).hidden = true;
   graficos.length = 0;
