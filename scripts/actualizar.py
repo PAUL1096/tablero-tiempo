@@ -24,6 +24,16 @@ LIMA_TZ = timezone(timedelta(hours=-5))
 UA = {"User-Agent": "tablero-tiempo (GitHub Actions; datos publicos)"}
 MAPA = "https://www.senamhi.gob.pe/mapas/mapa-estaciones-2/"
 GRAF = MAPA + "map_red_graf.php?cod={cod}&estado=AUTOMATICA&tipo_esta=M&cate={cate}&cod_old="
+GRAF_CONV = MAPA + "map_red_graf.php?cod={cod}&estado={estado}&tipo_esta=M&cate={cate}&cod_old="
+CATE_CONV = ("CO", "CP", "PLU", "MAP")
+_MAPA_HTML = None
+
+
+def mapa_html():
+    global _MAPA_HTML
+    if _MAPA_HTML is None:
+        _MAPA_HTML = bajar(MAPA)
+    return _MAPA_HTML
 AEROPUERTOS = {
     "SPJC": "Lima (Callao)", "SPYL": "Talara", "SPUR": "Piura",
     "SPME": "Tumbes", "SPHI": "Chiclayo", "SPRU": "Trujillo",
@@ -70,8 +80,37 @@ EXTRA = [
 ]
 
 
+def convencionales():
+    """Convencionales (CO, CP, PLU, MAP) de las zonas, en tiempo real o diferido."""
+    est = []
+    for m in re.finditer(r"\{[^{}]*\"cod\"[^{}]*\}", mapa_html()):
+        try:
+            s = json.loads(m.group(0))
+        except ValueError:
+            continue
+        if s.get("ico") != "M" or s.get("cate") not in CATE_CONV or s.get("estado") not in ("REAL", "DIFERIDO"):
+            continue
+        z = zona_de(float(s["lat"]), float(s["lon"]))
+        if z:
+            est.append({"cod": s["cod"], "nom": s["nom"].title(), "cate": s["cate"], "estado": s["estado"],
+                        "lat": s["lat"], "lon": s["lon"], "zona": z})
+    return est
+
+
+def diario(s):
+    """Lluvia diaria del grafico publico de una convencional: {AAAA-MM-DD: mm}.
+    SENAMHI fecha el dato por el dia de inicio: el valor del dia D va de 07 h de D a 07 h de D+1."""
+    html = bajar(GRAF_CONV.format(cod=urllib.parse.quote(s["cod"]), estado=s["estado"], cate=s["cate"]))
+    m = re.search(r"categories\s*:\s*\[([^\]]*)\]", html)
+    if not m:
+        return {}
+    cats = [c.strip().strip("'\"") for c in m.group(1).split(",") if c.strip()]
+    pp = serie(html, "Precipitaci") or []
+    return {c: pp[k] for k, c in enumerate(cats) if k < len(pp) and pp[k] is not None and re.match(r"\d{4}-\d{2}-\d{2}$", c)}
+
+
 def estaciones():
-    html = bajar(MAPA)
+    html = mapa_html()
     est = []
     for m in re.finditer(r"\{[^{}]*\"estado\": *\"AUTOMATICA\"[^{}]*\}", html):
         try:
@@ -194,6 +233,28 @@ def main():
     for dia, obj in cache.items():
         escribir_json(DATA / "ema" / f"{dia}.json", obj)
     estado["fuentes"]["ema_senamhi"] = f"{ok} estaciones leídas, {fallas} con error" + (" (se cortó tras 3 fallas seguidas)" if seguidas >= 3 else "")
+
+    p_conv = DATA / "convencionales.json"
+    conv = leer_json(p_conv, {})
+    okc = fallc = 0
+    if seguidas < 3:
+        try:
+            lista = convencionales()
+        except Exception:
+            lista = []
+        for s in lista:
+            try:
+                d = diario(s)
+                reg = conv.setdefault(s["cod"], {})
+                reg.update({k: v for k, v in s.items() if k != "cod"})
+                reg.setdefault("pp", {}).update(d)
+                okc += 1
+            except Exception as e:
+                fallc += 1
+                print("falla conv", s["cod"], e.__class__.__name__, flush=True)
+            time.sleep(0.8)
+        escribir_json(p_conv, conv)
+    estado["fuentes"]["convencionales"] = f"{okc} leídas, {fallc} con error" if seguidas < 3 else "no se intentó (SENAMHI no responde)"
 
     try:
         for dia, por_id in metar(ahora).items():

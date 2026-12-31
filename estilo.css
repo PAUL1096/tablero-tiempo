@@ -43,3 +43,4 @@ footer{margin:30px auto 40px;border-top:1px solid var(--line)}
 .links{list-style:none;padding:0;margin:0 0 8px}.links li{padding:9px 0;border-bottom:1px solid var(--line)}.links a{font-weight:600;color:var(--acc)}.links .sin{display:block;font-size:14px}
 .matriz .alt{font-size:11px;color:var(--mut);margin-left:4px}
 .matriz tr.grupo td.name{text-align:left;color:var(--acc);font-size:12px;background:var(--bg)}
+.matriz.conv td{height:38px;line-height:1.15;background:#f6f7f9}.matriz.conv td.mal{background:#fde2c8;font-weight:600}.matriz.conv td .sin{font-size:12px}

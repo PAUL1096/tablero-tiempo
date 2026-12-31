@@ -71,7 +71,7 @@ async function emaDia(dia) {
   return out;
 }
 
-let estado = null, estaciones = [], cuencas = {};
+let estado = null, estaciones = [], cuencas = {}, conv = {};
 
 // ---------- lluvia y temperatura por hora ----------
 function horaria(reg, regSig, v) {
@@ -154,6 +154,7 @@ async function verEma(zona) {
   $('matriz').innerHTML = head + conGrupos(conDato, fila, 25);
   $('sinlluvia').innerHTML = sinDato.length ? `<p class="sin">Sin dato de ${varEma === 'pp' ? 'lluvia' : 'temperatura'} en el gráfico público ese día: ${sinDato.map(f => esc(f.s.nom)).join(', ')}.</p>` : '';
   await verDias(zona, dia);
+  await verConv(zona, dia);
 }
 async function verDias(zona, dia) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDia(dia, i - 6));
@@ -164,6 +165,47 @@ async function verDias(zona, dia) {
   filas.sort(porCuenca);
   $('tabla-dias').innerHTML = `<tr><th class="name"></th>${dias.map(d => `<th>${fmtDia(d)}</th>`).join('')}</tr>` +
     (filas.length ? conGrupos(filas, f => `<tr><td class="name">${etiq(f.s)}</td>${f.v.map(x => x == null ? '<td class="nd"></td>' : `<td style="${colorLluvia(x)}">${x}</td>`).join('')}</tr>`, 7) : `<tr><td class="name">El archivo empieza a acumular días desde el 28/12/2026.</td></tr>`);
+}
+
+// ---------- convencional contra automática ----------
+function km(a, b) { const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return 6371 * Math.hypot(x, y); }
+// Lluvia de la automática de 07 h del día D a 07 h del día D+1, como la convencional.
+function auto0707(regD, regS) {
+  const a = regD?.pp, b = regS?.pp; if (!a || !b) return null;
+  const v = [...a.slice(43), ...b.slice(0, 43)];
+  const n = v.filter(x => x != null).length; if (!n) return null;
+  const diezMin = [...a, ...b].some((x, i) => x != null && i % 6 !== 0);
+  const esperado = diezMin ? 144 : 24;
+  return { mm: Math.round(v.reduce((s, x) => s + (x || 0), 0) * 10) / 10, completo: n >= 0.9 * esperado };
+}
+const difiere = (c, a) => Math.abs(c - a) > Math.max(1, 0.15 * Math.max(c, a));
+async function verConv(zona, dia) {
+  const dias = Array.from({ length: 7 }, (_, i) => sumarDia(dia, i - 7));
+  const regs = await Promise.all([...dias, sumarDia(dia, 0)].map(d => emaDia(d)));
+  const autos = estaciones.filter(s => s.zona === zona);
+  const pares = [];
+  for (const [cod, c] of Object.entries(conv)) {
+    if (c.zona !== zona) continue;
+    let mejor = null, dmin = 3;
+    for (const s of autos) { const d = km(c, s); if (d < dmin) { dmin = d; mejor = s; } }
+    if (!mejor) continue;
+    const celdas = dias.map((d, i) => {
+      const cv = c.pp?.[d]; const au = auto0707(regs[i]?.[mejor.cod], regs[i + 1]?.[mejor.cod]);
+      return { cv, au, mal: cv != null && au && au.completo ? difiere(cv, au.mm) : false };
+    });
+    if (!celdas.some(x => x.cv != null)) continue;
+    pares.push({ s: mejor, c, d: dmin, celdas, nmal: celdas.filter(x => x.mal).length });
+  }
+  pares.sort(porCuenca);
+  const conDif = pares.filter(p => p.nmal);
+  $('conv-resumen').textContent = !pares.length ? 'No hay convencionales con dato cerca de una automática en esta zona.'
+    : conDif.length ? `De ${pares.length} pares, ${conDif.length} muestran diferencias de más de 1 mm y de más del 15 %: ${conDif.sort((a, b) => b.nmal - a.nmal).map(p => `${p.c.nom} (${p.nmal} ${p.nmal === 1 ? 'día' : 'días'})`).join(', ')}.`
+    : `Los ${pares.length} pares coinciden en los días con dato completo.`;
+  pares.sort(porCuenca);
+  const celda = x => x.cv == null && !x.au ? '<td class="nd"></td>'
+    : `<td class="${x.mal ? 'mal' : ''}" title="convencional / automática">${x.cv ?? '–'}<br><span class="sin">${x.au ? x.au.mm + (x.au.completo ? '' : '*') : '–'}</span></td>`;
+  $('tabla-conv').innerHTML = `<tr><th class="name"></th>${dias.map(d => `<th>${fmtDia(d)}</th>`).join('')}</tr>` +
+    conGrupos(pares, p => `<tr><td class="name">${esc(p.c.nom)} <span class="alt">${p.c.cate} · ${p.d < 0.1 ? 'mismo sitio' : p.d.toFixed(1) + ' km'} de ${esc(p.s.nom)}</span></td>${p.celdas.map(celda).join('')}</tr>`, 7);
 }
 
 // ---------- aeropuertos ----------
@@ -311,6 +353,7 @@ async function inicio() {
   if (!estado) { $('estado').textContent = 'No se pudo leer data/estado.json.'; return; }
   estaciones = estaciones || [];
   cuencas = (await getJSON('data/cuencas.json')) || {};
+  conv = (await getJSON('data/convencionales.json')) || {};
   const f = estado.fuentes || {};
   $('estado').textContent = `Datos actualizados el ${estado.corrida} (hora de Lima). Estaciones SENAMHI: ${f.ema_senamhi || '?'}. METAR: ${f.metar || '?'}.`;
   const dias = [...new Set([hoyLima(), sumarDia(hoyLima(), -1), ...(estado.dias_ema || [])])].sort().reverse();
