@@ -136,11 +136,11 @@
     </div>
     <div id="ema-conv" class="sub-ema" hidden>
     <h3>Convencional contra automática, lluvia de 07 a 07 h</h3>
-    <p class="nota">Cada convencional se compara con la automática más cercana (a menos de 3 km). Arriba, la convencional; abajo, la automática sumada de 07 h del día a 07 h del día siguiente, que es como SENAMHI fecha el dato convencional. En naranja: diferencia de más de 1 mm y de más del 15 %. Con asterisco: a la automática le faltan horas ese día y no se compara.</p>
+    <p class="nota">Cada convencional se compara con la automática más cercana (a menos de 3 km). Cada día es la lluvia de 07 h del día anterior a 07 h de ese día, fechada por el día de lectura, como en los boletines del SENAMHI (la base de datos del SENAMHI pone ese mismo valor en el día anterior). Arriba, la convencional; abajo, la automática sumada en el mismo horario. En naranja: diferencia de más de 1 mm y de más del 15 %. Con asterisco: a la automática le faltan horas y no se compara. Con signo de interrogación: la lectura de las 07 h de hoy aún no se guarda y el valor puede ser parcial.</p>
     <p id="conv-resumen"></p>
     <div class="scroll"><table class="matriz dias conv" id="tabla-conv"></table></div>
     </div>
-    <p class="nota">Fuente: SENAMHI, gráfico público de cada estación (últimas 24 h). La página lo consulta en vivo al abrirse; los días anteriores salen del archivo del tablero. Datos crudos, sin control de calidad. La lluvia de «8 a 9 h» suma lo registrado de 8:10 a 9:00 (o el valor horario de las 9:00). En blanco con rayas: no llegó dato, que no es lo mismo que 0. Para comparar con una convencional hay que sumar de 07 a 07 h.</p>
+    <p class="nota">Fuente: SENAMHI, gráfico público de cada estación (últimas 24 h). La página lo consulta en vivo al abrirse; los días anteriores salen del archivo del tablero. Datos crudos, sin control de calidad. El día de lluvia va de 07 h del día anterior a 07 h del día elegido, como las convencionales y los boletines del SENAMHI; la línea vertical marca la medianoche. La lluvia de «8 a 9 h» suma lo registrado de 8:10 a 9:00 (o el valor horario de las 9:00). Con asterisco: faltan horas y el total es parcial. En blanco con rayas: no llegó dato, que no es lo mismo que 0. La temperatura se muestra de 0 a 24 h.</p>
   </section>
 
   <section id="v-aero" hidden>

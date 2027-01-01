@@ -133,3 +133,7 @@ details.ayuda .nota{margin:4px 0 8px}
 #mapa{height:calc(100vh - 230px);min-height:420px;border:1px solid var(--line);border-radius:8px}
 #mapa-ley h3{margin-top:0}
 @media (max-width:900px){.mapa-grid{grid-template-columns:1fr}#mapa{height:60vh}}
+
+/* día de lluvia 07-07: línea en la medianoche; totales incompletos */
+.matriz td.corte,.matriz th.corte{border-left:2px solid #16202a}
+.matriz td.inc{font-style:italic}
