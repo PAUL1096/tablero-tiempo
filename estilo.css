@@ -55,7 +55,7 @@ h2{font-size:18px}
 .dias td{width:46px}
 .nota{font-size:12px}
 }
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px;margin:12px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:14px;margin:12px 0}
 .card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--bg)}
 .card h3{margin:0 0 6px;font-size:16px}
 .card img{width:100%;height:auto;display:block;border:1px solid var(--line)}
@@ -137,3 +137,10 @@ details.ayuda .nota{margin:4px 0 8px}
 /* día de lluvia 07-07: línea en la medianoche; totales incompletos */
 .matriz td.corte,.matriz th.corte{border-left:2px solid #16202a}
 .matriz td.inc{font-style:italic}
+details.cuenta{margin:10px 0 4px;border:1px solid var(--line);border-radius:8px;padding:6px 12px;background:var(--soft)}
+details.cuenta summary{cursor:pointer;font-weight:600;color:var(--acc);font-size:14px}
+details.cuenta .tabla td{white-space:normal;vertical-align:top;font-size:13px}
+details.cuenta .tabla{background:var(--bg);margin-top:6px}
+.matriz td.name{cursor:pointer}
+.matriz td.m10{font-size:12px;color:var(--mut);text-align:left;white-space:nowrap;width:auto;padding-left:6px}
+.card .cifra{font-size:22px;font-weight:700;margin:2px 0}

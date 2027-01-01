@@ -113,11 +113,22 @@
       </div>
       <div class="seg" id="ema-sub">
         <button data-s="horas" class="on">Por hora</button>
+        <button data-s="est">Por estación</button>
         <button data-s="mapa">Mapa</button>
         <button data-s="dias">Últimos 7 días</button>
         <button data-s="conv">Convencional y automática</button>
       </div>
     </div>
+    <details class="cuenta">
+      <summary>¿Cómo se cuenta la lluvia? Por hora y por día</summary>
+      <div class="scroll"><table class="tabla">
+        <tr><th>Frecuencia</th><th>Qué guarda cada valor</th><th>Cómo se lee la fecha y la hora</th></tr>
+        <tr><td><b>Por hora</b></td><td>Lo que cayó en esa hora. Es el dato más fino que publica el SENAMHI: su gráfico dice «cada 10 min», pero solo trae un valor por hora, igual que su API.</td><td>Cada valor lleva la hora en que termina. La columna «8-9» es el valor que el SENAMHI marca a las 09:00.</td></tr>
+        <tr><td><b>Por día</b></td><td>La suma de las 24 horas, de 07 h del día anterior a 07 h del día, como las estaciones convencionales.</td><td>Lleva la fecha del día de lectura (el de las 07 h finales), como los boletines del SENAMHI. Ojo: la base de datos del SENAMHI guarda ese mismo valor de las convencionales con la fecha del día anterior.</td></tr>
+      </table></div>
+      <p class="nota"><b>Ejemplo.</b> La lluvia del 23/10/2026 en Villa María del Triunfo (EMA) fue 3.7 mm: 0.2 mm entre las 07 y las 24 h del 22/10 y 3.5 mm entre las 00 y las 07 h del 23/10. Sumando el día calendario (00 a 24 h del 23/10) saldrían 3.3 mm, y con la fecha de la base de datos (07 h del 23 a 07 h del 24), 0.7 mm.</p>
+      <p class="nota"><b>Intensidad.</b> La hora más lluviosa da la intensidad en mm por hora. Es un promedio de la hora: un aguacero corto puede ser bastante más intenso dentro de ella. Los pluviómetros de balancín tienden a registrar de menos cuando la lluvia es muy intensa, y cuánto depende de la marca y el modelo. Para ver una estación hora por hora, toca su nombre en la matriz o entra a «Por estación».</p>
+    </details>
     <h2 id="ema-titulo"></h2>
     <p class="nota">Estaciones agrupadas por cuenca (unidades hidrográficas de la ANA), por su desembocadura de norte a sur (Zarumilla a Chancay-Lambayeque; al final Chamaya, que va al Atlántico), y dentro de cada cuenca de la parte alta a la baja. Junto al nombre: altitud y parte de la cuenca (A alta, desde 1500 m; M media, de 500 a 1500 m; B baja, menos de 500 m). «H» marca una estación hidrológica automática, que mide nivel del río y también lluvia.</p>
     <p class="nota" id="ema-nota"></p>
@@ -127,11 +138,23 @@
     <div id="tarjetas-ema" hidden></div>
     <div id="sinlluvia"></div>
     </div>
+    <div id="ema-est" class="sub-ema" hidden>
+    <div class="controles">
+      <label>Estación <select id="est-sel"></select></label>
+      <div class="seg" id="est-frec">
+        <button data-f="hora" class="on">Por hora</button>
+        <button data-f="dia">Por día</button>
+      </div>
+    </div>
+    <div class="cards" id="est-res"></div>
+    <div id="est-graf"></div>
+    <div id="est-tabla" class="scroll"></div>
+    </div>
     <div id="ema-mapa" class="sub-ema" hidden>
     <div class="mapa-grid"><div id="mapa"></div><div id="mapa-ley"></div></div>
     </div>
     <div id="ema-dias" class="sub-ema" hidden>
-    <h3>Lluvia por día, últimos 7 días (00 a 24 h)</h3>
+    <h3>Lluvia por día, últimos 7 días (07 h del día anterior a 07 h del día)</h3>
     <div class="scroll"><table class="matriz dias" id="tabla-dias"></table></div>
     </div>
     <div id="ema-conv" class="sub-ema" hidden>
@@ -140,7 +163,7 @@
     <p id="conv-resumen"></p>
     <div class="scroll"><table class="matriz dias conv" id="tabla-conv"></table></div>
     </div>
-    <p class="nota">Fuente: SENAMHI, gráfico público de cada estación (últimas 24 h). La página lo consulta en vivo al abrirse; los días anteriores salen del archivo del tablero. Datos crudos, sin control de calidad. El día de lluvia va de 07 h del día anterior a 07 h del día elegido, como las convencionales y los boletines del SENAMHI; la línea vertical marca la medianoche. La lluvia de «8 a 9 h» suma lo registrado de 8:10 a 9:00 (o el valor horario de las 9:00). Con asterisco: faltan horas y el total es parcial. En blanco con rayas: no llegó dato, que no es lo mismo que 0. La temperatura se muestra de 0 a 24 h.</p>
+    <p class="nota">Fuente: SENAMHI, gráfico público de cada estación (últimas 24 h). La página lo consulta en vivo al abrirse; los días anteriores salen del archivo del tablero. Datos crudos, sin control de calidad. El día de lluvia va de 07 h del día anterior a 07 h del día elegido, como las convencionales y los boletines del SENAMHI; la línea vertical marca la medianoche. La lluvia de «8-9» es el valor horario que el SENAMHI marca a las 09:00. Con asterisco: faltan horas y el total es parcial. En blanco con rayas: no llegó dato, que no es lo mismo que 0. La temperatura se muestra de 0 a 24 h.</p>
   </section>
 
   <section id="v-aero" hidden>

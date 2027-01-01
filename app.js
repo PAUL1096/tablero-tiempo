@@ -113,6 +113,9 @@ function dia0707(regAnt, reg) {
   if (!n) return null;
   return { mm: Math.round(h.reduce((a, b) => a + (b || 0), 0) * 10) / 10, horas: n, completo: n === 24 };
 }
+// Fin de la hora k del día de lluvia D (k = 0 es de 07 a 08 h de D-1), en segundos Unix.
+const finHora = (d, k) => Date.parse(`${sumarDia(d, -1)}T08:00:00-05:00`) / 1000 + 3600 * k;
+function maxVal(v) { let m = null, i = -1; v.forEach((x, k) => { if (x != null && (m == null || x > m)) { m = x; i = k; } }); return m == null ? null : { mm: m, i }; }
 const etiqHora0707 = k => `${(7 + k) % 24}-${(8 + k) % 24}`;
 const rangoDia = d => `07 h del ${fmtDia(sumarDia(d, -1))} a 07 h del ${fmtDia(d)}`;
 // El valor convencional del día D (hoy) llega con la lectura de las 07 h; si el último guardado es anterior, es provisional.
@@ -156,7 +159,7 @@ async function verEma(zona) {
     const h = pp ? horas0707(regAnt?.[s.cod], reg?.[s.cod]) : horaria(reg?.[s.cod], regSig?.[s.cod], 't');
     const vals = h.filter(x => x != null);
     const tot = pp ? (vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) * 10) / 10 : null) : (vals.length ? Math.max(...vals) : null);
-    return { s, h, tot, n: vals.length, completo: vals.length === 24 };
+    return { s, h, tot, n: vals.length, completo: vals.length === 24, mh: pp ? maxVal(h) : null };
   });
   const conDato = filas.filter(f => f.n), sinDato = filas.filter(f => !f.n);
   const zonaTxt = zona === 'lima' ? 'Lima' : 'la costa norte (Tumbes, Piura, Lambayeque)';
@@ -180,11 +183,11 @@ async function verEma(zona) {
   const vtxt = vz ? (vz.ok ? `En vivo desde SENAMHI a las ${vz.hora}: ${vz.ok} de ${vz.n} estaciones respondieron.` : 'SENAMHI no respondió desde esta conexión (solo responde desde el Perú); se muestra lo último guardado.') : 'Consultando SENAMHI en vivo…';
   $('ema-nota').textContent = (ultima >= 0 ? (pp ? `Datos hasta las ${(8 + ultima) % 24}:00 del ${fmtDia(ultima < 17 ? sumarDia(dia, -1) : dia)} (hora de Lima). ` : `Datos hasta la hora ${ultima + 1}:00 del ${fmtDia(dia)} (hora de Lima). `) : '') + vtxt;
   if (!vivoZona[zona]) cargarVivo(zona).then(() => { if (zonaActual === zona && !$('v-ema').hidden) verEma(zona); });
-  const head = `<tr><th class="name"></th>${Array.from({ length: 24 }, (_, h) => `<th class="${pp && h === 17 ? 'corte' : ''}">${pp ? etiqHora0707(h) : h + 'h'}</th>`).join('')}<th>${varEma === 'pp' ? 'Total' : 'Máx.'}</th></tr>`;
+  const head = `<tr><th class="name"></th>${Array.from({ length: 24 }, (_, h) => `<th class="${pp && h === 17 ? 'corte' : ''}">${pp ? etiqHora0707(h) : h + 'h'}</th>`).join('')}<th>${varEma === 'pp' ? 'Total' : 'Máx.'}</th>${pp ? '<th title="Mayor lluvia en una hora dentro del día: intensidad en mm/h">Hora más lluviosa</th>' : ''}</tr>`;
   const col = varEma === 'pp' ? colorLluvia : colorTemp;
   conDato.sort(porCuenca);
-  const fila = f => `<tr><td class="name">${etiq(f.s)}</td>${f.h.map((x, i) => x == null ? `<td class="${i <= ultima ? 'nd' : ''}${pp && i === 17 ? ' corte' : ''}"></td>` : `<td class="${pp && i === 17 ? 'corte' : ''}" style="${col(x)}">${x}</td>`).join('')}<td class="tot"${pp && !f.completo ? ` title="Incompleto: ${f.n} de 24 horas con dato"` : ''}>${f.tot == null ? '' : f.tot + (pp ? (f.completo ? ' mm' : ' mm*') : ' °C')}</td></tr>`;
-  $('matriz').innerHTML = head + conGrupos(conDato, fila, 25);
+  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}" title="Ver esta estación por hora y por día">${etiq(f.s)}</td>${f.h.map((x, i) => x == null ? `<td class="${i <= ultima ? 'nd' : ''}${pp && i === 17 ? ' corte' : ''}"></td>` : `<td class="${pp && i === 17 ? 'corte' : ''}" style="${col(x)}">${x}</td>`).join('')}<td class="tot"${pp && !f.completo ? ` title="Incompleto: ${f.n} de 24 horas con dato"` : ''}>${f.tot == null ? '' : f.tot + (pp ? (f.completo ? ' mm' : ' mm*') : ' °C')}</td>${pp ? `<td class="m10">${f.mh && f.mh.mm > 0 ? `${f.mh.mm} mm/h, de ${etiqHora0707(f.mh.i).replace('-', ' a ')} h` : ''}</td>` : ''}</tr>`;
+  $('matriz').innerHTML = head + conGrupos(conDato, fila, pp ? 26 : 25);
   const enTarjetas = vistaEma === 'auto' ? esCelular() : vistaEma === 'tarjetas';
   $('matriz-wrap').hidden = enTarjetas; $('tarjetas-ema').hidden = !enTarjetas;
   $('vista-ema').textContent = enTarjetas ? 'Ver como matriz' : 'Ver como tarjetas';
@@ -192,8 +195,68 @@ async function verEma(zona) {
   $('sinlluvia').innerHTML = sinDato.length ? `<p class="sin">Sin dato de ${varEma === 'pp' ? 'lluvia' : 'temperatura'} en el gráfico público ese día: ${sinDato.map(f => esc(f.s.nom)).join(', ')}.</p>` : '';
   ultFilas = { zona, dia, filas: conDato, sinDato };
   if (subEma === 'mapa') verMapa();
+  if (subEma === 'est') await verEst(zona, dia);
   await verDias(zona, dia);
   await verConv(zona, dia);
+}
+// ---------- una estación, por hora y por día ----------
+// El gráfico público y la API del SENAMHI entregan un valor por hora (el gráfico dice «cada 10 min», pero solo
+// trae valores a la hora en punto; verificado 2027-01-01). Por eso la intensidad más fina disponible es mm/h.
+let estSel = null, estElegida = false, frecEst = 'hora';
+const tarjetaCifra = (tit, cifra, pie) => `<article class="card"><h3>${tit}</h3><p class="cifra">${cifra}</p>${pie ? `<p class="sin">${pie}</p>` : ''}</article>`;
+async function verEst(zona, dia) {
+  const lista = estaciones.filter(s => s.zona === zona).map(s => ({ s })).sort(porCuenca).map(x => x.s);
+  if (!estElegida || !lista.some(s => s.cod === estSel)) {
+    const top = [...(ultFilas?.zona === zona ? ultFilas.filas : [])].sort((a, b) => (b.tot ?? -99) - (a.tot ?? -99))[0];
+    estSel = top?.s.cod || lista[0]?.cod;
+  }
+  $('est-sel').innerHTML = lista.map(s => `<option value="${esc(s.cod)}"${s.cod === estSel ? ' selected' : ''}>${esc(s.nom)}</option>`).join('');
+  document.querySelectorAll('#est-frec button').forEach(b => b.classList.toggle('on', b.dataset.f === frecEst));
+  const s = lista.find(x => x.cod === estSel); if (!s) return;
+  const dias = Array.from({ length: 8 }, (_, i) => sumarDia(dia, i - 7));
+  const regs = await Promise.all(dias.map(d => emaDia(d)));
+  const rA = regs[6]?.[s.cod], r = regs[7]?.[s.cod];
+  const cont = $('est-graf'); cont.innerHTML = '';
+  for (let k = graficos.length - 1; k >= 0; k--) if (graficos[k][1] === cont) graficos.splice(k, 1);
+  const barras = typeof uPlot !== 'undefined' && uPlot.paths?.bars ? uPlot.paths.bars({ size: [0.85, 40] }) : undefined;
+  if (varEma === 'pp') {
+    const h = horas0707(rA, r), d = dia0707(rA, r), m = maxVal(h);
+    const nll = h.filter(x => x > 0).length, nd = h.filter(x => x == null).length;
+    $('est-res').innerHTML = [
+      tarjetaCifra(`Lluvia del ${fmtDia(dia)}`, d ? `${d.mm} mm${d.completo ? '' : '*'}` : 'sin dato', `${rangoDia(dia)}${d && !d.completo ? `. Incompleto: ${d.horas} de 24 horas` : ''}`),
+      tarjetaCifra('Hora más lluviosa', m && m.mm > 0 ? `${m.mm} mm/h` : '0 mm/h', m && m.mm > 0 ? `De ${etiqHora0707(m.i).replace('-', ' a ')} h del ${fmtDia(m.i < 17 ? sumarDia(dia, -1) : dia)}` : ''),
+      tarjetaCifra('Horas con lluvia', `${nll} de 24`, nd ? `${nd} horas sin dato` : 'Todas las horas con dato'),
+    ].join('');
+    if (frecEst === 'hora') {
+      let a = 0; const ac = h.map(x => (a += x || 0, Math.round(a * 10) / 10));
+      grafico(cont, `${s.nom}: lluvia por hora, ${rangoDia(dia)}`, [h.map((_, k) => finHora(dia, k)), h, ac],
+        [{ label: 'mm en la hora', stroke: '#1f6fb5', fill: '#1f6fb5', paths: barras, points: { show: false } }, { label: 'Acumulado', stroke: '#16202a', scale: 'acum', points: { show: false } }],
+        { scales: { acum: {} }, ejes: [{ label: 'mm en la hora' }, { side: 1, scale: 'acum', grid: { show: false }, label: 'Acumulado (mm)' }] });
+      a = 0;
+      $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Hora</th><th>mm</th><th>Acumulado</th></tr>${h.map((x, k) => `<tr><td>${etiqHora0707(k).replace('-', ' a ')} h del ${fmtDia(k < 17 ? sumarDia(dia, -1) : dia)}</td><td style="${x ? colorLluvia(x) : ''}">${x ?? '<span class="sin">sin dato</span>'}</td><td>${Math.round((a += x || 0) * 10) / 10}</td></tr>`).join('')}</table><p class="sin">Cada barra se dibuja en la hora en que termina: la de 20 a 21 h, a las 21 h.</p>`;
+    } else {
+      const d7 = dias.slice(1).map((dd, i) => ({ dd, x: dia0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod]), m: maxVal(horas0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod])) }));
+      grafico(cont, `${s.nom}: lluvia por día (07 a 07 h), últimos 7 días`, [d7.map(o => Date.parse(`${o.dd}T07:00:00-05:00`) / 1000), d7.map(o => o.x?.mm ?? null)],
+        [{ label: 'mm en el día', stroke: '#1f6fb5', fill: '#1f6fb5', paths: barras, points: { show: false } }], { ejes: [{ label: 'mm en el día' }] });
+      $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Día (fecha de lectura)</th><th>Periodo</th><th>mm</th><th>Hora más lluviosa</th></tr>${d7.map(o => `<tr><td>${fmtDia(o.dd)}</td><td>${rangoDia(o.dd)}</td><td${o.x ? ` style="${colorLluvia(o.x.mm)}"` : ''}>${o.x ? mmInc(o.x) : '<span class="sin">sin dato</span>'}</td><td>${o.m && o.m.mm > 0 ? `${o.m.mm} mm/h` : ''}</td></tr>`).join('')}</table><p class="sin">*: faltan horas; el total es parcial. El archivo del tablero empieza el 28/12/2026.</p>`;
+    }
+  } else {
+    const h = horaria(r, null, 't'), ok = h.filter(x => x != null), t0 = Date.parse(`${dia}T00:00:00-05:00`) / 1000;
+    const iMax = ok.length ? h.indexOf(Math.max(...ok)) : -1, iMin = ok.length ? h.indexOf(Math.min(...ok)) : -1;
+    $('est-res').innerHTML = [
+      tarjetaCifra(`Máxima del ${fmtDia(dia)}`, iMax < 0 ? 'sin dato' : `${h[iMax]} °C`, iMax < 0 ? '' : `a las ${iMax} h`),
+      tarjetaCifra(`Mínima del ${fmtDia(dia)}`, iMin < 0 ? 'sin dato' : `${h[iMin]} °C`, iMin < 0 ? '' : `a las ${iMin} h`),
+      tarjetaCifra('Horas con dato', `${ok.length} de 24`, 'de 00 a 23 h'),
+    ].join('');
+    if (frecEst === 'hora') {
+      grafico(cont, `${s.nom}: temperatura por hora, ${fmtDia(dia)}`, [h.map((_, k) => t0 + 3600 * k), h], [{ label: '°C', stroke: '#c0392b' }]);
+      $('est-tabla').innerHTML = `<table class="tabla mini"><tr>${h.map((_, k) => `<th>${k}h</th>`).join('')}</tr><tr>${h.map(x => `<td style="${colorTemp(x)}">${x ?? ''}</td>`).join('')}</tr></table>`;
+    } else {
+      const d7 = dias.slice(1).map((dd, i) => { const o = horaria(regs[i + 1]?.[s.cod], null, 't').filter(x => x != null); return { dd, mx: o.length ? Math.max(...o) : null, mn: o.length ? Math.min(...o) : null, n: o.length }; });
+      grafico(cont, `${s.nom}: máxima y mínima por día (00 a 24 h), últimos 7 días`, [d7.map(o => Date.parse(`${o.dd}T12:00:00-05:00`) / 1000), d7.map(o => o.mx), d7.map(o => o.mn)], [{ label: 'Máxima', stroke: '#c0392b' }, { label: 'Mínima', stroke: '#1f6fb5' }]);
+      $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Día</th><th>Máxima</th><th>Mínima</th><th>Horas con dato</th></tr>${d7.map(o => `<tr><td>${fmtDia(o.dd)}</td><td>${o.mx ?? ''}</td><td>${o.mn ?? ''}</td><td>${o.n} de 24</td></tr>`).join('')}</table>`;
+    }
+  }
 }
 async function verDias(zona, dia) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDia(dia, i - 6));
@@ -257,9 +320,9 @@ function grafico(cont, titulo, data, series, extra = {}) {
   const w = Math.max(300, cont.clientWidth || 800);
   const opts = {
     width: w, height: extra.height || 240,
-    scales: { x: { time: true } },
+    scales: { x: { time: true }, ...(extra.scales || {}) },
     series: [{ label: 'Hora', value: (u, v) => v == null ? '' : new Date((v - 5 * 3600) * 1000).toISOString().slice(5, 16).replace('T', ' ') }, ...series.map(s => ({ width: 2, spanGaps: false, ...s }))],
-    axes: [{ space: 70, incrs: [3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400], values: (u, ts) => ts.map(t => { const x = new Date((t - 5 * 3600) * 1000); return `${String(x.getUTCDate()).padStart(2, '0')}/${String(x.getUTCMonth() + 1).padStart(2, '0')} ${String(x.getUTCHours()).padStart(2, '0')}h`; }) }, {}],
+    axes: [{ space: 70, incrs: [3600, 3 * 3600, 6 * 3600, 12 * 3600, 86400, 2 * 86400], values: (u, ts) => ts.map(t => { const x = new Date((t - 5 * 3600) * 1000); return `${String(x.getUTCDate()).padStart(2, '0')}/${String(x.getUTCMonth() + 1).padStart(2, '0')} ${String(x.getUTCHours()).padStart(2, '0')}h`; }) }, ...(extra.ejes || [{}])],
     hooks: extra.hooks || {},
   };
   if (typeof uPlot === 'undefined') { d.insertAdjacentHTML('beforeend', '<p class="sin">No cargó la librería de gráficos.</p>'); return; }
@@ -613,8 +676,9 @@ function conGruposCards(filas, fila) {
 
 function mostrarSub() {
   document.querySelectorAll('#ema-sub button').forEach(x => x.classList.toggle('on', x.dataset.s === subEma));
-  for (const s of ['horas', 'mapa', 'dias', 'conv']) $('ema-' + s).hidden = s !== subEma;
+  for (const s of ['horas', 'est', 'mapa', 'dias', 'conv']) $('ema-' + s).hidden = s !== subEma;
   if (subEma === 'mapa') verMapa();
+  if (subEma === 'est') verEst(zonaActual, $('dia').value || hoyLima());
 }
 // Mapa de estaciones: círculo por estación, color y tamaño según el total del día (o la máxima, en temperatura).
 function verMapa() {
@@ -653,7 +717,7 @@ function plegarNotas() {
 // ---------- navegación ----------
 function ruta() {
   const [h, sub] = (location.hash.slice(1) || 'hoy').split('/');
-  if (sub && ['horas', 'mapa', 'dias', 'conv'].includes(sub)) { subEma = sub; mostrarSub(); }
+  if (sub && ['horas', 'est', 'mapa', 'dias', 'conv'].includes(sub)) { subEma = sub; mostrarSub(); }
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h));
   for (const s of ['v-hoy', 'v-glo', 'v-reg', 'v-ema', 'v-aero', 'v-ingr', 'v-mod', 'v-verif', 'v-sat', 'v-lect', 'v-her']) $(s).hidden = true;
   graficos.length = 0;
@@ -696,6 +760,9 @@ async function inicio() {
   $('sat-sel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('sat-sel').dataset.i = b.dataset.i; verSat(+b.dataset.i); });
   $('vista-ema').addEventListener('click', () => { const t = !$('tarjetas-ema').hidden; vistaEma = t ? 'matriz' : 'tarjetas'; verEma(zonaActual); });
   $('ingr-punto').addEventListener('change', verIngr);
+  $('est-sel').addEventListener('change', () => { estSel = $('est-sel').value; estElegida = true; verEst(zonaActual, $('dia').value || hoyLima()); });
+  $('est-frec').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; frecEst = b.dataset.f; verEst(zonaActual, $('dia').value || hoyLima()); });
+  $('matriz').addEventListener('click', e => { const td = e.target.closest('td.name[data-cod]'); if (!td) return; estSel = td.dataset.cod; estElegida = true; subEma = 'est'; mostrarSub(); $('ema-titulo').scrollIntoView({ behavior: 'smooth' }); });
   $('verif-dia').innerHTML = [0, 1, 2, 3, 4, 5, 6].map(n => sumarDia(ultimoDiaCerrado(), -n)).filter(d => (estado.dias_ema || []).includes(d)).map(d => `<option value="${d}">${fmtDia(d)}</option>`).join('');
   $('verif-zona').addEventListener('change', verVerif);
   $('verif-dia').addEventListener('change', verVerif);
