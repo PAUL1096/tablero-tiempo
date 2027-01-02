@@ -121,12 +121,29 @@ const rangoDia = d => `07 h del ${fmtDia(sumarDia(d, -1))} a 07 h del ${fmtDia(d
 // El valor convencional del día D (hoy) llega con la lectura de las 07 h; si el último guardado es anterior, es provisional.
 const convProvisional = d => !estado?.ultima_senamhi || estado.ultima_senamhi < `${d} 08:00`;
 const mmInc = x => x == null ? '' : x.mm + (x.completo ? '' : '*');
-function colorLluvia(x) {
-  if (x == null) return '';
-  if (x === 0) return 'background:#fff;color:#9aa4ae';
-  const pasos = [[0.5,'#c6dbef','#16202a'],[1,'#9ecae1','#16202a'],[2,'#6baed6','#16202a'],[5,'#3182bd','#fff'],[10,'#08519c','#fff'],[20,'#08306b','#fff'],[1e9,'#5b1a8a','#fff']];
-  for (const [lim, bg, fg] of pasos) if (x < lim) return `background:${bg};color:${fg}`;
+// Escalas de lluvia: una para la hora (mm/h) y otra para el día (mm). Misma paleta, ordenada de claro a oscuro
+// (luminosidad OKLab 0.93 → 0.30, verificada); texto blanco desde el quinto color.
+const PAL = ['#dbe9f6', '#b3d3ea', '#7fb5dc', '#4a90c8', '#2166ac', '#0b4a8f', '#1d2f7a', '#3b0f6b'];
+const CORTES_H = [1, 2, 5, 10, 20, 30, 50], CORTES_D = [1, 5, 10, 20, 50, 100, 150];
+function escala(x, cortes) {
+  if (x == null || x === 0) return '';
+  let i = cortes.findIndex(c => x < c); if (i < 0) i = PAL.length - 1;
+  return `background:${PAL[i]};color:${i >= 4 ? '#fff' : '#16202a'}`;
 }
+const colorLluvia = x => escala(x, CORTES_D);
+const colorLluviaH = x => escala(x, CORTES_H);
+function leyenda(tipo) {
+  const c = tipo === 'h' ? CORTES_H : CORTES_D;
+  const et = [`<${c[0]}`, ...c.slice(0, -1).map((v, i) => `${v}-${c[i + 1]}`), `≥${c[c.length - 1]}`];
+  return `<div class="leyenda"><span class="sin">${tipo === 'h' ? 'mm en la hora' : 'mm en el día'}</span>${et.map((e, i) => `<i style="background:${PAL[i]};color:${i >= 4 ? '#fff' : '#16202a'}">${e}</i>`).join('')}<i class="cero"></i><span class="sin">0</span><i class="nd"></i><span class="sin">sin dato</span></div>`;
+}
+const kpi = (et, val, pie, estilo = '', cls = '') => `<div class="kpi ${cls}"><span class="k-et">${et}</span><b class="k-val" style="${estilo}">${val}</b>${pie ? `<span class="k-pie">${pie}</span>` : ''}</div>`;
+function ponerLeyenda() {
+  const f = subEma === 'est' ? frecEst : subEma;
+  $('ema-ley').innerHTML = varEma !== 'pp' || subEma === 'conv' ? '' : leyenda(f === 'horas' || f === 'hora' ? 'h' : 'd');
+}
+// Tablas que crecen a la derecha: mostrar el día más reciente (último a la derecha).
+const alFinal = sel => document.querySelectorAll(sel).forEach(e => { e.scrollLeft = e.scrollWidth; });
 function colorTemp(x) {
   if (x == null) return '';
   const t = Math.max(0, Math.min(1, (x - 14) / 20));
@@ -164,34 +181,54 @@ async function verEma(zona) {
   const conDato = filas.filter(f => f.n), sinDato = filas.filter(f => !f.n);
   const zonaTxt = zona === 'lima' ? 'Lima' : 'la costa norte (Tumbes, Piura, Lambayeque)';
   let ultima = -1; for (const f of conDato) f.h.forEach((x, i) => { if (x != null) ultima = Math.max(ultima, i); });
+  const zonaCorta = zona === 'lima' ? 'Lima' : 'Costa norte';
   if (!conDato.length) {
-    $('ema-titulo').textContent = `${fmtDia(dia)}: todavía no hay horas completas con dato en ${zonaTxt}`;
-  } else if (varEma === 'pp') {
+    $('ema-titulo').textContent = `${zonaCorta} · ${fmtDia(dia)}: todavía no hay horas con dato`;
+    $('ema-kpis').innerHTML = '';
+  } else if (pp) {
     conDato.sort((a, b) => (b.tot ?? 0) - (a.tot ?? 0));
-    const llov = conDato.filter(f => f.tot > 0);
-    const max = llov[0];
+    const llov = conDato.filter(f => f.tot > 0), max = conDato[0];
+    const int = [...conDato].sort((a, b) => (b.mh?.mm ?? -1) - (a.mh?.mm ?? -1))[0];
     const ninc = conDato.filter(f => !f.completo).length;
-    $('ema-titulo').textContent = (llov.length
-      ? `Lluvia del ${fmtDia(dia)} (${rangoDia(dia)}): llovió en ${llov.length} de ${conDato.length} estaciones de ${zonaTxt}; el mayor total, ${max.tot} mm en ${max.s.nom}`
-      : `Lluvia del ${fmtDia(dia)} (${rangoDia(dia)}): ninguna de las ${conDato.length} estaciones con dato de ${zonaTxt} registró lluvia`)
-      + (ninc ? `. ${ninc === conDato.length ? 'Todas incompletas' : ninc + ' incompletas'} (*)` : '');
+    $('ema-titulo').innerHTML = `${zonaCorta} · lluvia del ${fmtDia(dia)} <span class="sin">${rangoDia(dia)}</span>`;
+    $('ema-kpis').innerHTML = [
+      kpi('Llovió en', `${llov.length} de ${conDato.length}`, 'estaciones con dato'),
+      kpi('Mayor total', max.tot > 0 ? `${max.tot} mm${max.completo ? '' : '*'}` : '0 mm', max.tot > 0 ? esc(max.s.nom) : 'ninguna estación registró lluvia', colorLluvia(max.tot)),
+      kpi('Hora más lluviosa', int?.mh?.mm > 0 ? `${int.mh.mm} mm/h` : '0 mm/h', int?.mh?.mm > 0 ? `${esc(int.s.nom)}, de ${etiqHora0707(int.mh.i).replace('-', ' a ')} h` : '', colorLluviaH(int?.mh?.mm)),
+      kpi('Incompletas (*)', `${ninc}`, ninc ? 'con horas sin dato' : 'todas con las 24 horas', '', ninc ? 'aten' : ''),
+    ].join('');
   } else {
     conDato.sort((a, b) => (b.tot ?? -99) - (a.tot ?? -99));
-    $('ema-titulo').textContent = conDato.length ? `${fmtDia(dia)}: temperatura por hora en ${zonaTxt}; la máxima, ${conDato[0].tot} °C en ${conDato[0].s.nom}` : 'Sin datos de temperatura';
+    const mins = conDato.map(f => ({ f, m: Math.min(...f.h.filter(x => x != null)) })).sort((a, b) => a.m - b.m);
+    $('ema-titulo').innerHTML = `${zonaCorta} · temperatura del ${fmtDia(dia)} <span class="sin">de 0 a 24 h</span>`;
+    $('ema-kpis').innerHTML = [
+      kpi('Máxima', `${conDato[0].tot} °C`, esc(conDato[0].s.nom), colorTemp(conDato[0].tot)),
+      kpi('Mínima', `${mins[0].m} °C`, esc(mins[0].f.s.nom), colorTemp(mins[0].m)),
+      kpi('Con dato', `${conDato.length} de ${filas.length}`, 'estaciones'),
+    ].join('');
   }
+  ponerLeyenda();
   const vz = vivoZona[zona] ? await Promise.race([vivoZona[zona], Promise.resolve(null)]) : null;
   const vtxt = vz ? (vz.ok ? `En vivo desde SENAMHI a las ${vz.hora}: ${vz.ok} de ${vz.n} estaciones respondieron.` : 'SENAMHI no respondió desde esta conexión (solo responde desde el Perú); se muestra lo último guardado.') : 'Consultando SENAMHI en vivo…';
   $('ema-nota').textContent = (ultima >= 0 ? (pp ? `Datos hasta las ${(8 + ultima) % 24}:00 del ${fmtDia(ultima < 17 ? sumarDia(dia, -1) : dia)} (hora de Lima). ` : `Datos hasta la hora ${ultima + 1}:00 del ${fmtDia(dia)} (hora de Lima). `) : '') + vtxt;
   if (!vivoZona[zona]) cargarVivo(zona).then(() => { if (zonaActual === zona && !$('v-ema').hidden) verEma(zona); });
-  const head = `<tr><th class="name"></th>${Array.from({ length: 24 }, (_, h) => `<th class="${pp && h === 17 ? 'corte' : ''}">${pp ? etiqHora0707(h) : h + 'h'}</th>`).join('')}<th>${varEma === 'pp' ? 'Total' : 'Máx.'}</th>${pp ? '<th title="Mayor lluvia en una hora dentro del día: intensidad en mm/h">Hora más lluviosa</th>' : ''}</tr>`;
-  const col = varEma === 'pp' ? colorLluvia : colorTemp;
+  const head = `<tr><th class="name"></th><th class="tot">${pp ? 'Total' : 'Máx.'}</th>${pp ? '<th class="mh" title="Mayor lluvia en una hora dentro del día: intensidad en mm/h">mm/h</th>' : ''}${Array.from({ length: 24 }, (_, h) => `<th class="${pp && h === 17 ? 'corte' : ''}">${pp ? etiqHora0707(h) : h + 'h'}</th>`).join('')}</tr>`;
+  const col = pp ? colorLluviaH : colorTemp;
   conDato.sort(porCuenca);
-  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}" title="Ver esta estación por hora y por día">${etiq(f.s)}</td>${f.h.map((x, i) => x == null ? `<td class="${i <= ultima ? 'nd' : ''}${pp && i === 17 ? ' corte' : ''}"></td>` : `<td class="${pp && i === 17 ? 'corte' : ''}" style="${col(x)}">${x}</td>`).join('')}<td class="tot"${pp && !f.completo ? ` title="Incompleto: ${f.n} de 24 horas con dato"` : ''}>${f.tot == null ? '' : f.tot + (pp ? (f.completo ? ' mm' : ' mm*') : ' °C')}</td>${pp ? `<td class="m10">${f.mh && f.mh.mm > 0 ? `${f.mh.mm} mm/h, de ${etiqHora0707(f.mh.i).replace('-', ' a ')} h` : ''}</td>` : ''}</tr>`;
+  const celdaH = (x, i) => { const c = pp && i === 17 ? ' corte' : ''; return x == null ? `<td class="${i <= ultima ? 'nd' : ''}${c}"></td>` : pp && x === 0 ? `<td class="cero${c}"></td>` : `<td class="${c}" style="${col(x)}">${x}</td>`; };
+  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}" title="Ver esta estación por hora y por día">${etiq(f.s)}</td><td class="tot" style="${pp ? colorLluvia(f.tot) : colorTemp(f.tot)}"${pp && !f.completo ? ` title="Incompleto: ${f.n} de 24 horas con dato"` : ''}>${f.tot == null ? '' : f.tot + (pp ? (f.completo ? '' : '*') : '°')}</td>${pp ? `<td class="mh" style="${colorLluviaH(f.mh?.mm)}">${f.mh?.mm > 0 ? f.mh.mm : ''}</td>` : ''}${f.h.map(celdaH).join('')}</tr>`;
   $('matriz').innerHTML = head + conGrupos(conDato, fila, pp ? 26 : 25);
+  // Si la matriz no entra a lo ancho, abrirla en la primera hora con lluvia.
+  const wrap = $('matriz-wrap');
+  if (pp && wrap.scrollWidth > wrap.clientWidth) {
+    const k = Math.min(...conDato.map(f => f.h.findIndex(x => x > 0)).filter(k => k >= 0));
+    const cab = $('matriz').rows[0].cells;
+    if (isFinite(k) && cab[3 + k]) wrap.scrollLeft = Math.max(0, cab[3 + k].offsetLeft - cab[3].offsetLeft - 40);
+  } else wrap.scrollLeft = 0;
   const enTarjetas = vistaEma === 'auto' ? esCelular() : vistaEma === 'tarjetas';
   $('matriz-wrap').hidden = enTarjetas; $('tarjetas-ema').hidden = !enTarjetas;
   $('vista-ema').textContent = enTarjetas ? 'Ver como matriz' : 'Ver como tarjetas';
-  if (enTarjetas) $('tarjetas-ema').innerHTML = `<p class="sin">Barras: ${varEma === 'pp' ? 'lluvia' : 'temperatura'} de cada hora, ${pp ? `de 07 h del ${fmtDia(sumarDia(dia, -1))} a 07 h del ${fmtDia(dia)}` : 'de 0 a 24 h'}. A la derecha, ${pp ? 'el total (con * si faltan horas)' : 'la máxima'}.</p>` + tarjetasEma(conDato, varEma, ultima);
+  if (enTarjetas) $('tarjetas-ema').innerHTML = `<p class="sin">Barras: ${pp ? 'lluvia' : 'temperatura'} de cada hora, ${pp ? `de 07 h del ${fmtDia(sumarDia(dia, -1))} a 07 h del ${fmtDia(dia)}` : 'de 0 a 24 h'}. A la derecha, ${pp ? 'el total (con * si faltan horas). Toca una estación para verla hora por hora' : 'la máxima'}.</p>` + tarjetasEma(conDato, varEma, ultima);
   $('sinlluvia').innerHTML = sinDato.length ? `<p class="sin">Sin dato de ${varEma === 'pp' ? 'lluvia' : 'temperatura'} en el gráfico público ese día: ${sinDato.map(f => esc(f.s.nom)).join(', ')}.</p>` : '';
   ultFilas = { zona, dia, filas: conDato, sinDato };
   if (subEma === 'mapa') verMapa();
@@ -203,7 +240,7 @@ async function verEma(zona) {
 // El gráfico público y la API del SENAMHI entregan un valor por hora (el gráfico dice «cada 10 min», pero solo
 // trae valores a la hora en punto; verificado 2027-01-01). Por eso la intensidad más fina disponible es mm/h.
 let estSel = null, estElegida = false, frecEst = 'hora';
-const tarjetaCifra = (tit, cifra, pie) => `<article class="card"><h3>${tit}</h3><p class="cifra">${cifra}</p>${pie ? `<p class="sin">${pie}</p>` : ''}</article>`;
+const tarjetaCifra = (tit, cifra, pie, estilo = '') => kpi(tit, cifra, pie, estilo);
 async function verEst(zona, dia) {
   const lista = estaciones.filter(s => s.zona === zona).map(s => ({ s })).sort(porCuenca).map(x => x.s);
   if (!estElegida || !lista.some(s => s.cod === estSel)) {
@@ -217,27 +254,28 @@ async function verEst(zona, dia) {
   const regs = await Promise.all(dias.map(d => emaDia(d)));
   const rA = regs[6]?.[s.cod], r = regs[7]?.[s.cod];
   const cont = $('est-graf'); cont.innerHTML = '';
-  for (let k = graficos.length - 1; k >= 0; k--) if (graficos[k][1] === cont) graficos.splice(k, 1);
+  for (let k = graficos.length - 1; k >= 0; k--) if (graficos[k][2] === cont) graficos.splice(k, 1);
+  ponerLeyenda();
   const barras = typeof uPlot !== 'undefined' && uPlot.paths?.bars ? uPlot.paths.bars({ size: [0.85, 40] }) : undefined;
   if (varEma === 'pp') {
     const h = horas0707(rA, r), d = dia0707(rA, r), m = maxVal(h);
     const nll = h.filter(x => x > 0).length, nd = h.filter(x => x == null).length;
     $('est-res').innerHTML = [
-      tarjetaCifra(`Lluvia del ${fmtDia(dia)}`, d ? `${d.mm} mm${d.completo ? '' : '*'}` : 'sin dato', `${rangoDia(dia)}${d && !d.completo ? `. Incompleto: ${d.horas} de 24 horas` : ''}`),
-      tarjetaCifra('Hora más lluviosa', m && m.mm > 0 ? `${m.mm} mm/h` : '0 mm/h', m && m.mm > 0 ? `De ${etiqHora0707(m.i).replace('-', ' a ')} h del ${fmtDia(m.i < 17 ? sumarDia(dia, -1) : dia)}` : ''),
+      tarjetaCifra(`Lluvia del ${fmtDia(dia)}`, d ? `${d.mm} mm${d.completo ? '' : '*'}` : 'sin dato', `${rangoDia(dia)}${d && !d.completo ? `. Incompleto: ${d.horas} de 24 horas` : ''}`, colorLluvia(d?.mm)),
+      tarjetaCifra('Hora más lluviosa', m && m.mm > 0 ? `${m.mm} mm/h` : '0 mm/h', m && m.mm > 0 ? `De ${etiqHora0707(m.i).replace('-', ' a ')} h del ${fmtDia(m.i < 17 ? sumarDia(dia, -1) : dia)}` : '', colorLluviaH(m?.mm)),
       tarjetaCifra('Horas con lluvia', `${nll} de 24`, nd ? `${nd} horas sin dato` : 'Todas las horas con dato'),
     ].join('');
     if (frecEst === 'hora') {
       let a = 0; const ac = h.map(x => (a += x || 0, Math.round(a * 10) / 10));
-      grafico(cont, `${s.nom}: lluvia por hora, ${rangoDia(dia)}`, [h.map((_, k) => finHora(dia, k)), h, ac],
-        [{ label: 'mm en la hora', stroke: '#1f6fb5', fill: '#1f6fb5', paths: barras, points: { show: false } }, { label: 'Acumulado', stroke: '#16202a', scale: 'acum', points: { show: false } }],
-        { scales: { acum: {} }, ejes: [{ label: 'mm en la hora' }, { side: 1, scale: 'acum', grid: { show: false }, label: 'Acumulado (mm)' }] });
+      const th = h.map((_, k) => finHora(dia, k));
+      grafico(cont, `${s.nom}: lluvia por hora, ${rangoDia(dia)}`, [th, h], [{ label: 'mm en la hora', stroke: '#2166ac', fill: '#2166ac', paths: barras, points: { show: false } }], { height: 230 });
+      grafico(cont, 'Acumulado del día (mm)', [th, ac], [{ label: 'Acumulado', stroke: '#16202a', points: { show: false } }], { height: 120 });
       a = 0;
-      $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Hora</th><th>mm</th><th>Acumulado</th></tr>${h.map((x, k) => `<tr><td>${etiqHora0707(k).replace('-', ' a ')} h del ${fmtDia(k < 17 ? sumarDia(dia, -1) : dia)}</td><td style="${x ? colorLluvia(x) : ''}">${x ?? '<span class="sin">sin dato</span>'}</td><td>${Math.round((a += x || 0) * 10) / 10}</td></tr>`).join('')}</table><p class="sin">Cada barra se dibuja en la hora en que termina: la de 20 a 21 h, a las 21 h.</p>`;
+      $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Hora</th><th>mm</th><th>Acumulado</th></tr>${h.map((x, k) => `<tr><td>${etiqHora0707(k).replace('-', ' a ')} h del ${fmtDia(k < 17 ? sumarDia(dia, -1) : dia)}</td><td style="${colorLluviaH(x)}">${x ?? '<span class="sin">sin dato</span>'}</td><td>${Math.round((a += x || 0) * 10) / 10}</td></tr>`).join('')}</table><p class="sin">Cada barra se dibuja en la hora en que termina: la de 20 a 21 h, a las 21 h.</p>`;
     } else {
       const d7 = dias.slice(1).map((dd, i) => ({ dd, x: dia0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod]), m: maxVal(horas0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod])) }));
       grafico(cont, `${s.nom}: lluvia por día (07 a 07 h), últimos 7 días`, [d7.map(o => Date.parse(`${o.dd}T07:00:00-05:00`) / 1000), d7.map(o => o.x?.mm ?? null)],
-        [{ label: 'mm en el día', stroke: '#1f6fb5', fill: '#1f6fb5', paths: barras, points: { show: false } }], { ejes: [{ label: 'mm en el día' }] });
+        [{ label: 'mm en el día', stroke: '#2166ac', fill: '#2166ac', paths: barras, points: { show: false } }], { height: 260 });
       $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Día (fecha de lectura)</th><th>Periodo</th><th>mm</th><th>Hora más lluviosa</th></tr>${d7.map(o => `<tr><td>${fmtDia(o.dd)}</td><td>${rangoDia(o.dd)}</td><td${o.x ? ` style="${colorLluvia(o.x.mm)}"` : ''}>${o.x ? mmInc(o.x) : '<span class="sin">sin dato</span>'}</td><td>${o.m && o.m.mm > 0 ? `${o.m.mm} mm/h` : ''}</td></tr>`).join('')}</table><p class="sin">*: faltan horas; el total es parcial. El archivo del tablero empieza el 28/12/2026.</p>`;
     }
   } else {
@@ -258,6 +296,13 @@ async function verEst(zona, dia) {
     }
   }
 }
+// Parte una lista larga de estaciones en dos columnas sin cortar una cuenca, si la pantalla da para eso.
+function partir(filas) {
+  if (filas.length < 20 || innerWidth < 1200) return [filas];
+  let i = Math.floor(filas.length / 2);
+  while (i < filas.length && cu(filas[i].s).cuenca === cu(filas[i - 1].s).cuenca) i++;
+  return i >= filas.length ? [filas] : [filas.slice(0, i), filas.slice(i)];
+}
 async function verDias(zona, dia) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDia(dia, i - 6));
   const regs = await Promise.all([sumarDia(dia, -7), ...dias].map(d => emaDia(d)));
@@ -265,14 +310,25 @@ async function verDias(zona, dia) {
   const filas = lista.map(s => ({ s, v: dias.map((d, i) => dia0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod])) }))
     .filter(f => f.v.some(x => x != null));
   filas.sort(porCuenca);
-  $('tabla-dias').innerHTML = `<tr><th class="name"></th>${dias.map(d => `<th title="${rangoDia(d)}">${fmtDia(d)}</th>`).join('')}</tr>` +
-    (filas.length ? conGrupos(filas, f => `<tr><td class="name">${etiq(f.s)}</td>${f.v.map(x => x == null ? '<td class="nd"></td>' : `<td style="${colorLluvia(x.mm)}"${x.completo ? '' : ` class="inc" title="Incompleto: ${x.horas} de 24 horas con dato"`}>${mmInc(x)}</td>`).join('')}</tr>`, 7) : `<tr><td class="name">El archivo empieza a acumular días desde el 28/12/2026.</td></tr>`);
+  const cab = `<tr><th class="name"></th>${dias.map(d => `<th title="${rangoDia(d)}">${fmtDia(d)}</th>`).join('')}</tr>`;
+  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}">${etiq(f.s)}</td>${f.v.map(x => x == null ? '<td class="nd"></td>' : x.mm === 0 && x.completo ? '<td class="cero"></td>' : `<td style="${colorLluvia(x.mm)}"${x.completo ? '' : ` class="inc" title="Incompleto: ${x.horas} de 24 horas con dato"`}>${mmInc(x)}</td>`).join('')}</tr>`;
+  const tabla = fs => `<div class="scroll"><table class="matriz dias">${cab}${conGrupos(fs, fila, 7)}</table></div>`;
+  $('dias-wrap').innerHTML = !filas.length ? '<p class="sin">El archivo empieza a acumular días desde el 28/12/2026.</p>'
+    : (p => p.length > 1 ? `<div class="dos">${p.map(tabla).join('')}</div>` : tabla(filas))(partir(filas));
+  alFinal('#dias-wrap .scroll');
 }
 
 // ---------- convencional contra automática ----------
 function km(a, b) { const r = Math.PI / 180, x = (b.lon - a.lon) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return 6371 * Math.hypot(x, y); }
 // Lluvia de la automática de 07 h del día D a 07 h del día D+1, como la convencional.
 const difiere = (c, a) => Math.abs(c - a) > Math.max(1, 0.15 * Math.max(c, a));
+let convModo = 'dif';
+// Convencional menos automática: naranja si midió más la convencional, azul si la automática; gris hasta 1 mm.
+function colorDif(d) {
+  const a = Math.abs(d); if (a <= 1) return 'background:#f1f3f5;color:#5b6672';
+  const i = a <= 5 ? 0 : a <= 20 ? 1 : 2;
+  return `background:${(d > 0 ? ['#fde0c5', '#f4a261', '#c2410c'] : ['#d6e6f5', '#6fa8dc', '#1d4f91'])[i]};color:${i === 2 ? '#fff' : '#16202a'}`;
+}
 async function verConv(zona, dia) {
   const { dias, pares } = await paresConv(zona, dia);
   pares.sort(porCuenca);
@@ -281,10 +337,20 @@ async function verConv(zona, dia) {
     : conDif.length ? `De ${pares.length} pares, ${conDif.length} muestran diferencias de más de 1 mm y de más del 15 %: ${conDif.sort((a, b) => b.nmal - a.nmal).map(p => `${p.c.nom} (${p.nmal} ${p.nmal === 1 ? 'día' : 'días'})`).join(', ')}.`
     : `Los ${pares.length} pares coinciden en los días con dato completo.`;
   pares.sort(porCuenca);
-  const celda = x => x.cv == null && !x.au ? '<td class="nd"></td>'
+  const celdaVal = x => x.cv == null && !x.au ? '<td class="nd"></td>'
     : `<td class="${x.mal ? 'mal' : ''}" title="convencional / automática">${x.cv ?? '–'}${x.prov && x.cv != null ? '?' : ''}<br><span class="sin">${x.au ? mmInc(x.au) : '–'}</span></td>`;
+  const celdaDif = x => {
+    if (x.cv == null && !x.au) return '<td class="nd"></td>';
+    const t = `convencional ${x.cv ?? 'sin dato'}${x.prov ? ' (parcial)' : ''} · automática ${x.au ? mmInc(x.au) : 'sin dato'}`;
+    if (x.cv == null || !x.au?.completo || x.prov) return `<td title="${t}"><span class="sin">${x.cv == null ? '–' : x.prov ? '?' : '*'}</span></td>`;
+    const d = Math.round((x.cv - x.au.mm) * 10) / 10;
+    return `<td style="${colorDif(d)}" title="${t}">${d > 0 ? '+' : ''}${d}</td>`;
+  };
+  const celda = convModo === 'dif' ? celdaDif : celdaVal;
+  $('tabla-conv').classList.toggle('conv-dif', convModo === 'dif');
   $('tabla-conv').innerHTML = `<tr><th class="name"></th>${dias.map(d => `<th title="${rangoDia(d)}">${fmtDia(d)}</th>`).join('')}</tr>` +
     conGrupos(pares, p => `<tr><td class="name">${esc(p.c.nom)} <span class="alt">${p.c.cate} · ${p.d < 0.1 ? 'mismo sitio' : p.d.toFixed(1) + ' km'} de ${esc(p.s.nom)}</span></td>${p.celdas.map(celda).join('')}</tr>`, 7);
+  alFinal('#ema-conv .scroll');
 }
 
 // ---------- aeropuertos ----------
@@ -297,8 +363,9 @@ async function verAero() {
     const horas = m[id] || {}; const k = Object.keys(horas).sort().pop(); const o = k ? horas[k] : null;
     return { id, o };
   });
-  $('tabla-metar').innerHTML = `<tr><th>Aeropuerto</th><th>Hora</th><th>T (°C)</th><th>Td (°C)</th><th>HR (%)</th><th>Viento</th><th>Presión (hPa)</th><th>Tiempo presente</th></tr>` +
-    filas.map(({ id, o }) => o ? `<tr><td>${esc(aer[id])} <span class="sin">${id}</span></td><td>${esc(o.hora)}</td><td>${o.temp ?? ''}</td><td>${o.dewp ?? ''}</td><td>${hr(o.temp, o.dewp) ?? ''}</td><td>${o.wdir ?? ''}° ${o.wspd ?? ''} kt${o.wgst ? ' (ráf. ' + o.wgst + ')' : ''}</td><td>${o.altim ?? ''}</td><td>${esc(o.wxString || '')}</td></tr>` : `<tr><td>${esc(aer[id])}</td><td colspan="7" class="sin">sin METAR ese día</td></tr>`).join('');
+  const conWx = filas.some(f => f.o?.wxString);
+  $('tabla-metar').innerHTML = `<tr><th>Aeropuerto</th><th>Hora</th><th>T (°C)</th><th>Td (°C)</th><th>HR (%)</th><th>Viento</th><th>Presión (hPa)</th>${conWx ? '<th>Tiempo presente</th>' : ''}</tr>` +
+    filas.map(({ id, o }) => o ? `<tr><td>${esc(aer[id])} <span class="sin">${id}</span></td><td>${esc(o.hora)}</td><td>${o.temp ?? ''}</td><td>${o.dewp ?? ''}</td><td>${hr(o.temp, o.dewp) ?? ''}</td><td>${o.wdir ?? ''}° ${o.wspd ?? ''} kt${o.wgst ? ' (ráf. ' + o.wgst + ')' : ''}</td><td>${o.altim ?? ''}</td>${conWx ? `<td>${esc(o.wxString || '')}</td>` : ''}</tr>` : `<tr><td>${esc(aer[id])}</td><td colspan="7" class="sin">sin METAR ese día</td></tr>`).join('');
   const id = $('aero').value || 'SPJC';
   const horas = m[id] || {};
   const ks = Object.keys(horas).sort();
@@ -306,9 +373,9 @@ async function verAero() {
   const xs = ks.map(k => base + (+k.slice(0, 2)) * 3600 + (+k.slice(3, 5)) * 60);
   const T = ks.map(k => horas[k].temp), Td = ks.map(k => horas[k].dewp), H = ks.map(k => hr(horas[k].temp, horas[k].dewp)), W = ks.map(k => horas[k].wspd);
   $('g-aero').innerHTML = '';
-  grafico($('g-aero'), 'Temperatura y punto de rocío (°C)', [xs, T, Td], [{ label: 'T', stroke: '#c0392b' }, { label: 'Td', stroke: '#1f6fb5' }]);
-  grafico($('g-aero'), 'Humedad relativa (%)', [xs, H], [{ label: 'HR', stroke: '#0b2e5c' }]);
-  grafico($('g-aero'), 'Viento (kt)', [xs, W], [{ label: 'Viento', stroke: '#2e7d32' }]);
+  grafico($('g-aero'), 'Temperatura y punto de rocío (°C)', [xs, T, Td], [{ label: 'T', stroke: '#c0392b' }, { label: 'Td', stroke: '#1f6fb5' }], { height: 210 });
+  grafico($('g-aero'), 'Humedad relativa (%)', [xs, H], [{ label: 'HR', stroke: '#0b2e5c' }], { height: 210 });
+  grafico($('g-aero'), 'Viento (kt)', [xs, W], [{ label: 'Viento', stroke: '#2e7d32' }], { height: 210 });
   $('raw-metar').textContent = ks.map(k => horas[k].rawOb).join('\n');
 }
 
@@ -317,7 +384,7 @@ const graficos = [];
 function grafico(cont, titulo, data, series, extra = {}) {
   const d = document.createElement('div'); d.className = 'g';
   d.innerHTML = `<div class="tit">${esc(titulo)}</div>`; cont.appendChild(d);
-  const w = Math.max(300, cont.clientWidth || 800);
+  const w = Math.max(280, d.clientWidth || cont.clientWidth || 800);
   const opts = {
     width: w, height: extra.height || 240,
     scales: { x: { time: true }, ...(extra.scales || {}) },
@@ -326,9 +393,9 @@ function grafico(cont, titulo, data, series, extra = {}) {
     hooks: extra.hooks || {},
   };
   if (typeof uPlot === 'undefined') { d.insertAdjacentHTML('beforeend', '<p class="sin">No cargó la librería de gráficos.</p>'); return; }
-  const u = new uPlot(opts, data, d); graficos.push([u, cont]);
+  const u = new uPlot(opts, data, d); graficos.push([u, d, cont]);
 }
-let rto; addEventListener('resize', () => { clearTimeout(rto); rto = setTimeout(() => graficos.forEach(([u, c]) => u.setSize({ width: Math.max(300, c.clientWidth), height: u.height })), 200); });
+let rto; addEventListener('resize', () => { clearTimeout(rto); rto = setTimeout(() => graficos.forEach(([u, c]) => u.setSize({ width: Math.max(280, c.clientWidth), height: u.height })), 200); });
 
 // ---------- modelos ----------
 const PUNTOS = [
@@ -423,6 +490,13 @@ async function getExt(url) { try { const r = await fetch(url); return r.ok ? awa
 const tarjeta = (tit, cuerpo, enlace) => `<article class="card"><h3>${tit}</h3>${cuerpo}${enlace ? `<p class="mas"><a href="${enlace[0]}"${enlace[0].startsWith('http') ? ' target="_blank" rel="noopener"' : ''}>${enlace[1]}</a></p>` : ''}</article>`;
 
 // Lluvia de las últimas 24 h por estación, uniendo ayer y hoy (archivo + en vivo).
+// Lluvia del último día cerrado (07 a 07 h) por estación, con su hora más lluviosa.
+async function diaZona(zona, d) {
+  await cargarVivo(zona);
+  const [a, b] = await Promise.all([emaDia(sumarDia(d, -1)), emaDia(d)]);
+  return estaciones.filter(s => s.zona === zona).map(s => ({ s, x: dia0707(a?.[s.cod], b?.[s.cod]), mh: maxVal(horas0707(a?.[s.cod], b?.[s.cod])) }))
+    .filter(f => f.x).sort((p, q) => q.x.mm - p.x.mm);
+}
 async function lluvia24(zona) {
   await cargarVivo(zona);
   const hoy = hoyLima(), ayer = sumarDia(hoy, -1);
@@ -632,19 +706,33 @@ async function verHoy() {
   cont.innerHTML = '<p class="sin">Armando el resumen…</p>';
   const hs = horasDesde(estado.ultima_senamhi);
   const viejo = hs != null && hs > 14;
-  const [n24, l24] = await Promise.all([lluvia24('norte'), lluvia24('lima')]);
+  const dC = ultimoDiaCerrado();
+  const [n24, l24, nD, lD] = await Promise.all([lluvia24('norte'), lluvia24('lima'), diaZona('norte', dC), diaZona('lima', dC)]);
   const vz = await Promise.race([vivoZona.norte, Promise.resolve(null)]);
-  const datos = `<p>${vz?.ok ? `SENAMHI en vivo: ${vz.ok} de ${vz.n} estaciones del norte respondieron a las ${vz.hora}.` : 'SENAMHI no respondió en vivo desde esta conexión; se usa lo guardado.'}</p><p class="${viejo ? 'alerta' : 'sin'}">Último guardado del historial desde la PC: ${estado.ultima_senamhi || 'sin registro'}${hs != null ? ` (hace ${Math.round(hs)} h)` : ''}.${viejo ? ' Lleva más de 14 h: revisa que la PC esté suspendida y no apagada.' : ''}</p>`;
-  const lista = (arr, n) => arr.length ? `<ol class="top">${arr.slice(0, n).map(f => `<li><span>${esc(f.s.nom)} <span class="sin">${esc(cu(f.s).cuenca)}</span></span><b style="${colorLluvia(f.mm)}">${f.mm} mm</b></li>`).join('')}</ol>` : '<p class="sin">Sin datos.</p>';
-  const llovN = n24.filter(f => f.mm >= 1).length;
+  const c24 = new Map([...n24, ...l24].map(f => [f.s.cod, f.mm]));
+  const lista = (arr, n) => arr.length ? `<ol class="top">${arr.slice(0, n).map(f => `<li><span>${esc(f.s.nom)} <span class="sin">${esc(cu(f.s).cuenca)}${c24.has(f.s.cod) ? ` · 24 h: ${c24.get(f.s.cod)}` : ''}</span></span><b style="${colorLluvia(f.x.mm)}">${mmInc(f.x)} mm</b></li>`).join('')}</ol>` : '<p class="sin">Sin datos.</p>';
+  const llovN = nD.filter(f => f.x.mm >= 1).length;
+  const intN = [...nD].sort((a, b) => (b.mh?.mm ?? -1) - (a.mh?.mm ?? -1))[0];
+  const clsD = hs == null ? 'alerta' : hs < 13 ? '' : hs < 25 ? 'aten' : 'alerta';
+  $('hoy-titulo').innerHTML = `Lluvia del ${fmtDia(dC)} <span class="sin">${rangoDia(dC)}</span>`;
+  const kpisBase = [
+    kpi('Norte: llovió en', `${llovN} de ${nD.length}`, 'estaciones con 1 mm o más'),
+    kpi('Mayor total del norte', nD[0] ? `${mmInc(nD[0].x)} mm` : 's/d', nD[0] ? esc(nD[0].s.nom) : '', colorLluvia(nD[0]?.x.mm)),
+    kpi('Hora más lluviosa del norte', intN?.mh?.mm > 0 ? `${intN.mh.mm} mm/h` : '0 mm/h', intN?.mh?.mm > 0 ? `${esc(intN.s.nom)}, de ${etiqHora0707(intN.mh.i).replace('-', ' a ')} h` : '', colorLluviaH(intN?.mh?.mm)),
+    kpi('Mayor total de Lima', lD[0] ? `${mmInc(lD[0].x)} mm` : 's/d', lD[0] ? esc(lD[0].s.nom) : '', colorLluvia(lD[0]?.x.mm)),
+  ];
+  const kpiDatos = kpi('Datos', hs == null ? 'sin registro' : `hace ${Math.round(hs)} h`, `${vz?.ok ? `En vivo: ${vz.ok} de ${vz.n} del norte, ${vz.hora}` : 'Sin respuesta en vivo; se usa lo guardado'}${viejo ? '. Revisa que la PC esté suspendida y no apagada' : ''}`, '', clsD);
+  $('hoy-kpis').innerHTML = kpisBase.join('') + kpiDatos;
   const cards = [];
-  cards.push(tarjeta('Estado de los datos', datos));
-  cards.push(tarjeta(`Lluvia en las últimas 24 h, costa norte`, `<p class="sin">Llovió (1 mm o más) en ${llovN} de ${n24.length} estaciones.</p>` + lista(n24, 6), ['#norte', 'Ver todas las estaciones del norte']));
-  cards.push(tarjeta('Lluvia en las últimas 24 h, Lima', lista(l24, 3), ['#lima', 'Ver Lima']));
+  cards.push(tarjeta(`Lluvia del ${fmtDia(dC)}, costa norte`, `<p class="sin">${rangoDia(dC)}. Junto a cada estación, «24 h»: lo de las últimas 24 horas corridas hasta ahora.</p>` + lista(nD, 6), ['#norte', 'Ver todas las estaciones del norte']));
+  cards.push(tarjeta(`Lluvia del ${fmtDia(dC)}, Lima`, lista(lD, 3), ['#lima', 'Ver Lima']));
+  cont.innerHTML = cards.join('') + '<p class="sin">Cargando pronóstico y comparación…</p>';
   const pts = puntosConCoord().filter(p => ['SPME', 'SPUR', '472F6540', 'SPHI', 'SPJC'].includes(p.id));
   const [ens, cv, wpc] = await Promise.all([probEnsamble(pts, 3), paresConv('norte', hoyLima()), getJSON('data/wpc/fxsa21.json')]);
   if (ens) {
     const d = ens[0].porDia.map(x => x.dia);
+    const m1 = ens.map(e => ({ e, p: e.porDia[1]?.p10 ?? null })).filter(o => o.p != null).sort((a, b) => b.p - a.p)[0];
+    if (m1) $('hoy-kpis').innerHTML = kpisBase.join('') + kpi(`Más de 10 mm el ${fmtDia(d[1])}`, `${m1.p} %`, `${esc(m1.e.p.nom.replace(/ \(.*\)/, ''))}, ensamble ECMWF`, colorProb(m1.p)) + kpiDatos;
     cards.push(tarjeta('Probabilidad de más de 10 mm (ensamble de ECMWF)', `<table class="tabla mini"><tr><th></th>${d.map(x => `<th>${fmtDia(x)}</th>`).join('')}</tr>${ens.map(e => `<tr><td>${esc(e.p.nom.replace(/ \(.*\)/, ''))}</td>${e.porDia.map(x => `<td style="${colorProb(x.p10)}">${x.p10} %</td>`).join('')}</tr>`).join('')}</table>`, ['#modelos', 'Ver pronóstico y tendencia entre corridas']));
   }
   const dif = cv.pares.filter(p => p.nmal).sort((a, b) => b.nmal - a.nmal);
@@ -662,11 +750,20 @@ async function verHoy() {
 
 // ---------- estaciones en tarjetas para el celular ----------
 function tarjetasEma(filas, varEma, ultima) {
+  const pp = varEma === 'pp';
   const max = Math.max(1, ...filas.flatMap(f => f.h.filter(x => x != null)));
-  return conGruposCards(filas, f => {
-    const barras = f.h.map((x, i) => x == null ? `<i class="${i <= ultima ? 'nd' : 'vac'}"></i>` : `<i style="height:${Math.max(2, Math.min(100, varEma === 'pp' ? 100 * x / max : 100 * (x - 10) / 30))}%;${varEma === 'pp' ? colorLluvia(x) : colorTemp(x)}" title="${varEma === 'pp' ? etiqHora0707(i) + ' h' : i + 'h'}: ${x}"></i>`).join('');
-    return `<div class="est"><div class="est-n">${etiq(f.s)}</div><div class="est-t" style="${varEma === 'pp' ? colorLluvia(f.tot) : ''}">${f.tot == null ? '' : f.tot + (varEma === 'pp' ? (f.completo ? ' mm' : ' mm*') : ' °C')}</div><div class="barras">${barras}</div></div>`;
-  });
+  let ult = null, html = '', secos = [];
+  const cerrar = () => { if (secos.length) html += `<p class="secos"><b>Sin lluvia:</b> ${secos.join(', ')}</p>`; secos = []; };
+  for (const f of filas) {
+    const c = cu(f.s);
+    if (c.cuenca !== ult) { cerrar(); html += `<h4 class="cuenca">${c.cuenca.startsWith('Intercuenca') ? '' : 'Cuenca '}${esc(c.cuenca)}</h4>`; ult = c.cuenca; }
+    if (pp && f.tot === 0 && f.completo) { secos.push(esc(f.s.nom)); continue; }
+    const barras = f.h.map((x, i) => x == null ? `<i class="${i <= ultima ? 'nd' : 'vac'}"></i>` : pp && x === 0 ? '<i class="vac"></i>'
+      : `<i style="height:${Math.max(3, Math.min(100, pp ? 100 * x / max : 100 * (x - 10) / 30))}%;${pp ? colorLluviaH(x) : colorTemp(x)}" title="${pp ? etiqHora0707(i) + ' h' : i + 'h'}: ${x}"></i>`).join('');
+    html += `<div class="est"><div class="est-n" data-cod="${esc(f.s.cod)}">${etiq(f.s)}</div><div class="barras">${barras}</div><div class="est-t" style="${pp ? colorLluvia(f.tot) : colorTemp(f.tot)}">${f.tot == null ? '' : f.tot + (pp ? (f.completo ? ' mm' : ' mm*') : ' °C')}</div></div>`;
+  }
+  cerrar();
+  return html;
 }
 function conGruposCards(filas, fila) {
   let ult = null, html = '';
@@ -677,6 +774,11 @@ function conGruposCards(filas, fila) {
 function mostrarSub() {
   document.querySelectorAll('#ema-sub button').forEach(x => x.classList.toggle('on', x.dataset.s === subEma));
   for (const s of ['horas', 'est', 'mapa', 'dias', 'conv']) $('ema-' + s).hidden = s !== subEma;
+  $('vista-ema').hidden = subEma !== 'horas';
+  $('ema-kpis').hidden = subEma === 'est' || subEma === 'conv';
+  ponerLeyenda();
+  if (subEma === 'dias') alFinal('#dias-wrap .scroll');
+  if (subEma === 'conv') alFinal('#ema-conv .scroll');
   if (subEma === 'mapa') verMapa();
   if (subEma === 'est') verEst(zonaActual, $('dia').value || hoyLima());
 }
@@ -705,6 +807,14 @@ function verMapa() {
   const top = [...ultFilas.filas].sort((a, b) => (b.tot ?? -99) - (a.tot ?? -99)).slice(0, 12);
   $('mapa-ley').innerHTML = `<h3>${fmtDia(ultFilas.dia)}: ${pp ? `lluvia de ${rangoDia(ultFilas.dia)}` : 'temperatura máxima'}</h3><p class="sin">${pp ? 'Color y tamaño según el total.' : 'Color según la máxima.'} Pasa el dedo o el puntero por un círculo para ver la estación. Gris punteado: sin dato.</p><ol class="top">${top.map(f => `<li><span>${esc(f.s.nom)} <span class="sin">${esc(cu(f.s).cuenca)}</span></span><b style="${col(f.tot)}">${f.tot} ${pp ? (f.completo ? 'mm' : 'mm*') : '°C'}</b></li>`).join('')}</ol>${pp ? '<p class="sin">*: faltan horas; el total es parcial.</p>' : ''}`;
 }
+// Enlaces: cada grupo plegable; abiertos en la laptop, cerrados en el celular.
+function plegarEnlaces() {
+  document.querySelectorAll('#v-her h3').forEach(h => {
+    const ul = h.nextElementSibling; if (!ul || ul.tagName !== 'UL') return;
+    const d = document.createElement('details'); d.className = 'grupo'; d.open = !esCelular();
+    d.innerHTML = `<summary>${h.innerHTML}</summary>`; h.replaceWith(d); d.appendChild(ul);
+  });
+}
 // Las notas largas y fijas se pliegan en «Cómo leer esto» para no empujar los datos hacia abajo.
 function plegarNotas() {
   document.querySelectorAll('p.nota:not([id])').forEach(p => {
@@ -719,6 +829,7 @@ function ruta() {
   const [h, sub] = (location.hash.slice(1) || 'hoy').split('/');
   if (sub && ['horas', 'est', 'mapa', 'dias', 'conv'].includes(sub)) { subEma = sub; mostrarSub(); }
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h));
+  document.querySelector('#nav a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   for (const s of ['v-hoy', 'v-glo', 'v-reg', 'v-ema', 'v-aero', 'v-ingr', 'v-mod', 'v-verif', 'v-sat', 'v-lect', 'v-her']) $(s).hidden = true;
   graficos.length = 0;
   if (h === 'lima' || h === 'norte') { $('v-ema').hidden = false; verEma(h); }
@@ -742,7 +853,8 @@ async function inicio() {
   cuencas = (await getJSON('data/cuencas.json')) || {};
   conv = (await getJSON('data/convencionales.json')) || {};
   const f = estado.fuentes || {};
-  $('estado').textContent = `Historial de estaciones guardado: ${estado.ultima_senamhi || '?'} · METAR y WPC: ${estado.corrida} (hora de Lima).`;
+  const hsE = horasDesde(estado.ultima_senamhi), clsE = hsE == null ? 'alerta' : hsE < 13 ? 'ok' : hsE < 25 ? 'aten' : 'alerta';
+  $('estado').innerHTML = `<span class="pill ${clsE}" title="Último historial de estaciones guardado desde la PC (06:30 y 18:30). Verde: menos de 13 h; ámbar: menos de 25 h; rojo: más.">Estaciones ${esc((estado.ultima_senamhi || '?').slice(5).replace('-', '/'))}</span> METAR y WPC ${esc((estado.corrida || '?').slice(11))} · hora de Lima`;
   const dias = [...new Set([hoyLima(), sumarDia(hoyLima(), -1), ...(estado.dias_ema || [])])].sort().reverse();
   $('dia').innerHTML = dias.map(d => `<option value="${d}">${fmtDia(d)}${d === hoyLima() ? ' (hoy)' : ''}</option>`).join('');
   const diasM = [...new Set([hoyLima(), ...(estado.dias_metar || [])])].sort().reverse();
@@ -762,14 +874,19 @@ async function inicio() {
   $('ingr-punto').addEventListener('change', verIngr);
   $('est-sel').addEventListener('change', () => { estSel = $('est-sel').value; estElegida = true; verEst(zonaActual, $('dia').value || hoyLima()); });
   $('est-frec').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; frecEst = b.dataset.f; verEst(zonaActual, $('dia').value || hoyLima()); });
-  $('matriz').addEventListener('click', e => { const td = e.target.closest('td.name[data-cod]'); if (!td) return; estSel = td.dataset.cod; estElegida = true; subEma = 'est'; mostrarSub(); $('ema-titulo').scrollIntoView({ behavior: 'smooth' }); });
+  $('matriz').addEventListener('click', e => { const td = e.target.closest('td.name[data-cod]'); if (!td) return; estSel = td.dataset.cod; estElegida = true; subEma = 'est'; history.replaceState(null, '', `#${zonaActual}/est`); mostrarSub(); $('ema-titulo').scrollIntoView({ behavior: 'smooth' }); });
   $('verif-dia').innerHTML = [0, 1, 2, 3, 4, 5, 6].map(n => sumarDia(ultimoDiaCerrado(), -n)).filter(d => (estado.dias_ema || []).includes(d)).map(d => `<option value="${d}">${fmtDia(d)}</option>`).join('');
   $('verif-zona').addEventListener('change', verVerif);
   $('verif-dia').addEventListener('change', verVerif);
   $('wpc-sel').addEventListener('change', verRegional);
   $('lect-guardar').addEventListener('click', () => { guardarLectura(); verLectura(); });
   $('lect-copiar').addEventListener('click', copiarLecturas);
-  $('ema-sub').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; subEma = b.dataset.s; mostrarSub(); });
+  $('ema-sub').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; subEma = b.dataset.s; history.replaceState(null, '', `#${zonaActual}/${subEma}`); mostrarSub(); });
+  $('conv-modo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; convModo = b.dataset.m; document.querySelectorAll('#conv-modo button').forEach(x => x.classList.toggle('on', x === b)); verConv(zonaActual, $('dia').value || hoyLima()); });
+  const abrirEst = cod => { estSel = cod; estElegida = true; subEma = 'est'; history.replaceState(null, '', `#${zonaActual}/est`); mostrarSub(); $('ema-titulo').scrollIntoView({ behavior: 'smooth' }); };
+  $('tarjetas-ema').addEventListener('click', e => { const t = e.target.closest('[data-cod]'); if (t) abrirEst(t.dataset.cod); });
+  $('dias-wrap').addEventListener('click', e => { const t = e.target.closest('td.name[data-cod]'); if (t) abrirEst(t.dataset.cod); });
+  plegarEnlaces();
   $('wpc-idioma').addEventListener('click', () => { wpcIngles = !wpcIngles; verRegional(); });
   plegarNotas();
   addEventListener('hashchange', ruta);
