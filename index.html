@@ -14,20 +14,7 @@
 <header>
   <div class="wrap">
     <div class="tope"><h1>Tablero del tiempo: Lima y costa norte</h1><p class="sub" id="estado">Cargando datos…</p></div>
-    <nav class="scroll" id="nav">
-      <a href="#hoy">Hoy</a>
-      <a href="#global">Global</a>
-      <a href="#regional">Regional</a>
-      <a href="#satelite">Satélite</a>
-      <a href="#lima">Lima</a>
-      <a href="#norte">Norte</a>
-      <a href="#aeropuertos">Aeropuertos</a>
-      <a href="#ingredientes">Ingredientes</a>
-      <a href="#modelos">Pronóstico</a>
-      <a href="#verificacion">Verificación</a>
-      <a href="#lectura">Mi lectura</a>
-      <a href="#herramientas">Enlaces</a>
-    </nav>
+    <div class="navs"><nav class="scroll" id="nav" aria-label="Grupos"></nav><nav class="scroll subnav" id="subnav" aria-label="Pestañas del grupo"></nav></div>
   </div>
 </header>
 
@@ -35,7 +22,7 @@
   <section id="v-hoy" hidden>
     <h2 id="hoy-titulo">Hoy en Lima y la costa norte</h2>
     <div class="kpis" id="hoy-kpis"></div>
-    <p class="nota">Resumen para mirar en el celular. Cada tarjeta lleva a su pestaña. El orden de las pestañas sigue el del análisis: de lo global a lo local, de lo observado al pronóstico, y al final la verificación.</p>
+    <p class="nota">Resumen para mirar en el celular. Cada tarjeta lleva a su pestaña. Las pestañas van en cinco grupos: Hoy; Observado (Lima, Norte, satélite y aeropuertos); Pronóstico (modelos, ingredientes, la mesa regional de WPC y la escala global); Verificación; y Más (mi lectura y enlaces).</p>
     <div class="mural" id="hoy-cards"></div>
   </section>
 

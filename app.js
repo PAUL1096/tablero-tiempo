@@ -825,11 +825,28 @@ function plegarNotas() {
 }
 
 // ---------- navegación ----------
+// Cinco grupos arriba; dentro de cada grupo, sus pestañas. Las direcciones de siempre (#lima, #modelos…) siguen valiendo.
+const GRUPOS = [
+  { nom: 'Hoy', hijos: [['hoy', 'Hoy']] },
+  { nom: 'Observado', hijos: [['lima', 'Lima'], ['norte', 'Norte'], ['satelite', 'Satélite'], ['aeropuertos', 'Aeropuertos']] },
+  { nom: 'Pronóstico', hijos: [['modelos', 'Modelos'], ['ingredientes', 'Ingredientes'], ['regional', 'Regional (WPC)'], ['global', 'Global']] },
+  { nom: 'Verificación', hijos: [['verificacion', 'Verificación']] },
+  { nom: 'Más', hijos: [['lectura', 'Mi lectura'], ['herramientas', 'Enlaces']] },
+];
+const ultimaDeGrupo = {};
+function pintarNav(h) {
+  const g = GRUPOS.find(x => x.hijos.some(([id]) => id === h)) || GRUPOS[0];
+  ultimaDeGrupo[g.nom] = h;
+  $('nav').innerHTML = GRUPOS.map(x => `<a href="#${ultimaDeGrupo[x.nom] || x.hijos[0][0]}" class="${x === g ? 'on' : ''}">${x.nom}</a>`).join('');
+  $('subnav').innerHTML = g.hijos.length > 1 ? g.hijos.map(([id, nom]) => `<a href="#${id}" class="${id === h ? 'on' : ''}">${nom}</a>`).join('') : '';
+  $('subnav').hidden = g.hijos.length < 2;
+  document.querySelector('#nav a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  document.querySelector('#subnav a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
 function ruta() {
   const [h, sub] = (location.hash.slice(1) || 'hoy').split('/');
   if (sub && ['horas', 'est', 'mapa', 'dias', 'conv'].includes(sub)) { subEma = sub; mostrarSub(); }
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + h));
-  document.querySelector('#nav a.on')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  pintarNav(h);
   for (const s of ['v-hoy', 'v-glo', 'v-reg', 'v-ema', 'v-aero', 'v-ingr', 'v-mod', 'v-verif', 'v-sat', 'v-lect', 'v-her']) $(s).hidden = true;
   graficos.length = 0;
   if (h === 'lima' || h === 'norte') { $('v-ema').hidden = false; verEma(h); }
