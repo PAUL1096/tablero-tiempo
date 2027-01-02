@@ -130,12 +130,19 @@ function escala(x, cortes) {
   let i = cortes.findIndex(c => x < c); if (i < 0) i = PAL.length - 1;
   return `background:${PAL[i]};color:${i >= 4 ? '#fff' : '#16202a'}`;
 }
+// Intensidad (criterio del tablero, 2027-01-01): una hora de 25 mm suele tener un pico de 10 min cercano a 50 mm/h,
+// donde los pluviómetros de balancín empiezan a subestimar; una de 50 mm, cercano a 100 mm/h, donde la OMM-8
+// (sección 6.5.2.2) llama apreciable la pérdida y la intercomparación de campo de la OMM (IOM-99) midió −10 a −15 %.
+const INT1 = 25, INT2 = 50;
+const nivelInt = x => x == null ? 0 : x >= INT2 ? 2 : x >= INT1 ? 1 : 0;
+const intCls = x => ['', ' int1', ' int2'][nivelInt(x)];
+const intTxt = x => ['', 'Intensidad alta: el pluviómetro puede quedar unos pocos % bajo', 'Cerca del límite del sensor: el valor puede quedar 5 a 15 % bajo'][nivelInt(x)];
 const colorLluvia = x => escala(x, CORTES_D);
 const colorLluviaH = x => escala(x, CORTES_H);
 function leyenda(tipo) {
   const c = tipo === 'h' ? CORTES_H : CORTES_D;
   const et = [`<${c[0]}`, ...c.slice(0, -1).map((v, i) => `${v}-${c[i + 1]}`), `≥${c[c.length - 1]}`];
-  return `<div class="leyenda"><span class="sin">${tipo === 'h' ? 'mm en la hora' : 'mm en el día'}</span>${et.map((e, i) => `<i style="background:${PAL[i]};color:${i >= 4 ? '#fff' : '#16202a'}">${e}</i>`).join('')}<i class="cero"></i><span class="sin">0</span><i class="nd"></i><span class="sin">sin dato</span></div>`;
+  return `<div class="leyenda"><span class="sin">${tipo === 'h' ? 'mm en la hora' : 'mm en el día'}</span>${et.map((e, i) => `<i style="background:${PAL[i]};color:${i >= 4 ? '#fff' : '#16202a'}">${e}</i>`).join('')}<i class="cero"></i><span class="sin">0</span><i class="nd"></i><span class="sin">sin dato</span>${tipo === 'h' ? `<i class="int1"></i><span class="sin">${INT1} mm o más: intensidad alta</span><i class="int2"></i><span class="sin">${INT2} mm o más: cerca del límite del sensor</span>` : ''}</div>`;
 }
 const kpi = (et, val, pie, estilo = '', cls = '') => `<div class="kpi ${cls}"><span class="k-et">${et}</span><b class="k-val" style="${estilo}">${val}</b>${pie ? `<span class="k-pie">${pie}</span>` : ''}</div>`;
 function ponerLeyenda() {
@@ -194,7 +201,7 @@ async function verEma(zona) {
     $('ema-kpis').innerHTML = [
       kpi('Llovió en', `${llov.length} de ${conDato.length}`, 'estaciones con dato'),
       kpi('Mayor total', max.tot > 0 ? `${max.tot} mm${max.completo ? '' : '*'}` : '0 mm', max.tot > 0 ? esc(max.s.nom) : 'ninguna estación registró lluvia', colorLluvia(max.tot)),
-      kpi('Hora más lluviosa', int?.mh?.mm > 0 ? `${int.mh.mm} mm/h` : '0 mm/h', int?.mh?.mm > 0 ? `${esc(int.s.nom)}, de ${etiqHora0707(int.mh.i).replace('-', ' a ')} h` : '', colorLluviaH(int?.mh?.mm)),
+      kpi('Hora más lluviosa', int?.mh?.mm > 0 ? `${int.mh.mm} mm/h` : '0 mm/h', int?.mh?.mm > 0 ? `${esc(int.s.nom)}, de ${etiqHora0707(int.mh.i).replace('-', ' a ')} h${nivelInt(int.mh.mm) ? `. ${intTxt(int.mh.mm)}` : ''}` : '', colorLluviaH(int?.mh?.mm), nivelInt(int?.mh?.mm) ? 'aten' : ''),
       kpi('Incompletas (*)', `${ninc}`, ninc ? 'con horas sin dato' : 'todas con las 24 horas', '', ninc ? 'aten' : ''),
     ].join('');
   } else {
@@ -215,8 +222,8 @@ async function verEma(zona) {
   const head = `<tr><th class="name"></th><th class="tot">${pp ? 'Total' : 'Máx.'}</th>${pp ? '<th class="mh" title="Mayor lluvia en una hora dentro del día: intensidad en mm/h">mm/h</th>' : ''}${Array.from({ length: 24 }, (_, h) => `<th class="${pp && h === 17 ? 'corte' : ''}">${pp ? etiqHora0707(h) : h + 'h'}</th>`).join('')}</tr>`;
   const col = pp ? colorLluviaH : colorTemp;
   conDato.sort(porCuenca);
-  const celdaH = (x, i) => { const c = pp && i === 17 ? ' corte' : ''; return x == null ? `<td class="${i <= ultima ? 'nd' : ''}${c}"></td>` : pp && x === 0 ? `<td class="cero${c}"></td>` : `<td class="${c}" style="${col(x)}">${x}</td>`; };
-  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}" title="Ver esta estación por hora y por día">${etiq(f.s)}</td><td class="tot" style="${pp ? colorLluvia(f.tot) : colorTemp(f.tot)}"${pp && !f.completo ? ` title="Incompleto: ${f.n} de 24 horas con dato"` : ''}>${f.tot == null ? '' : f.tot + (pp ? (f.completo ? '' : '*') : '°')}</td>${pp ? `<td class="mh" style="${colorLluviaH(f.mh?.mm)}">${f.mh?.mm > 0 ? f.mh.mm : ''}</td>` : ''}${f.h.map(celdaH).join('')}</tr>`;
+  const celdaH = (x, i) => { const c = pp && i === 17 ? ' corte' : ''; return x == null ? `<td class="${i <= ultima ? 'nd' : ''}${c}"></td>` : pp && x === 0 ? `<td class="cero${c}"></td>` : `<td class="${c}${pp ? intCls(x) : ''}" style="${col(x)}"${pp && nivelInt(x) ? ` title="${intTxt(x)}"` : ''}>${x}</td>`; };
+  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}" title="Ver esta estación por hora y por día">${etiq(f.s)}</td><td class="tot" style="${pp ? colorLluvia(f.tot) : colorTemp(f.tot)}"${pp && !f.completo ? ` title="Incompleto: ${f.n} de 24 horas con dato"` : ''}>${f.tot == null ? '' : f.tot + (pp ? (f.completo ? '' : '*') : '°')}</td>${pp ? `<td class="mh${intCls(f.mh?.mm)}" style="${colorLluviaH(f.mh?.mm)}"${nivelInt(f.mh?.mm) ? ` title="${intTxt(f.mh.mm)}"` : ''}>${f.mh?.mm > 0 ? f.mh.mm : ''}</td>` : ''}${f.h.map(celdaH).join('')}</tr>`;
   $('matriz').innerHTML = head + conGrupos(conDato, fila, pp ? 26 : 25);
   // Si la matriz no entra a lo ancho, abrirla en la primera hora con lluvia.
   const wrap = $('matriz-wrap');
@@ -262,7 +269,7 @@ async function verEst(zona, dia) {
     const nll = h.filter(x => x > 0).length, nd = h.filter(x => x == null).length;
     $('est-res').innerHTML = [
       tarjetaCifra(`Lluvia del ${fmtDia(dia)}`, d ? `${d.mm} mm${d.completo ? '' : '*'}` : 'sin dato', `${rangoDia(dia)}${d && !d.completo ? `. Incompleto: ${d.horas} de 24 horas` : ''}`, colorLluvia(d?.mm)),
-      tarjetaCifra('Hora más lluviosa', m && m.mm > 0 ? `${m.mm} mm/h` : '0 mm/h', m && m.mm > 0 ? `De ${etiqHora0707(m.i).replace('-', ' a ')} h del ${fmtDia(m.i < 17 ? sumarDia(dia, -1) : dia)}` : '', colorLluviaH(m?.mm)),
+      tarjetaCifra('Hora más lluviosa', m && m.mm > 0 ? `${m.mm} mm/h` : '0 mm/h', m && m.mm > 0 ? `De ${etiqHora0707(m.i).replace('-', ' a ')} h del ${fmtDia(m.i < 17 ? sumarDia(dia, -1) : dia)}${nivelInt(m.mm) ? `. ${intTxt(m.mm)}` : ''}` : '', colorLluviaH(m?.mm)),
       tarjetaCifra('Horas con lluvia', `${nll} de 24`, nd ? `${nd} horas sin dato` : 'Todas las horas con dato'),
     ].join('');
     if (frecEst === 'hora') {
@@ -271,7 +278,7 @@ async function verEst(zona, dia) {
       grafico(cont, `${s.nom}: lluvia por hora, ${rangoDia(dia)}`, [th, h], [{ label: 'mm en la hora', stroke: '#2166ac', fill: '#2166ac', paths: barras, points: { show: false } }], { height: 230 });
       grafico(cont, 'Acumulado del día (mm)', [th, ac], [{ label: 'Acumulado', stroke: '#16202a', points: { show: false } }], { height: 120 });
       a = 0;
-      $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Hora</th><th>mm</th><th>Acumulado</th></tr>${h.map((x, k) => `<tr><td>${etiqHora0707(k).replace('-', ' a ')} h del ${fmtDia(k < 17 ? sumarDia(dia, -1) : dia)}</td><td style="${colorLluviaH(x)}">${x ?? '<span class="sin">sin dato</span>'}</td><td>${Math.round((a += x || 0) * 10) / 10}</td></tr>`).join('')}</table><p class="sin">Cada barra se dibuja en la hora en que termina: la de 20 a 21 h, a las 21 h.</p>`;
+      $('est-tabla').innerHTML = `<table class="tabla mini"><tr><th>Hora</th><th>mm</th><th>Acumulado</th><th>Intensidad</th></tr>${h.map((x, k) => `<tr><td>${etiqHora0707(k).replace('-', ' a ')} h del ${fmtDia(k < 17 ? sumarDia(dia, -1) : dia)}</td><td class="${intCls(x)}" style="${colorLluviaH(x)}"${nivelInt(x) ? ` title="${intTxt(x)}"` : ''}>${x ?? '<span class="sin">sin dato</span>'}</td><td>${Math.round((a += x || 0) * 10) / 10}</td><td class="sin">${['', 'alta', 'cerca del límite'][nivelInt(x)]}</td></tr>`).join('')}</table><p class="sin">Cada barra se dibuja en la hora en que termina: la de 20 a 21 h, a las 21 h.</p>`;
     } else {
       const d7 = dias.slice(1).map((dd, i) => ({ dd, x: dia0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod]), m: maxVal(horas0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod])) }));
       grafico(cont, `${s.nom}: lluvia por día (07 a 07 h), últimos 7 días`, [d7.map(o => Date.parse(`${o.dd}T07:00:00-05:00`) / 1000), d7.map(o => o.x?.mm ?? null)],

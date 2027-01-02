@@ -245,3 +245,7 @@ ol.top li>span{min-width:0}
 .chk{display:flex;align-items:center;gap:6px;font-size:14px}
 @media (max-width:900px){.per-grid{grid-template-columns:1fr}}
 .cal th{white-space:nowrap;font-size:10px;text-align:right;padding-right:4px}
+.int1{outline:2px solid #f4a261;outline-offset:-2px}
+.int2{outline:3px solid #d62828;outline-offset:-3px}
+.leyenda i.int1,.leyenda i.int2{min-width:18px;height:16px;background:#fff}
+.barras i.int1,.barras i.int2{outline-offset:0}
