@@ -303,19 +303,80 @@ function partir(filas) {
   while (i < filas.length && cu(filas[i].s).cuenca === cu(filas[i - 1].s).cuenca) i++;
   return i >= filas.length ? [filas] : [filas.slice(0, i), filas.slice(i)];
 }
+// ---------- periodo: calendario, ranking de días con lluvia y matriz estación × día ----------
+// Día con lluvia: más de 0.5 mm en el día de 07 a 07 h (umbral propuesto por Rony; por confirmar para todo el tablero).
+const UMBRAL_DIA = 0.5;
+let periodo = 7, soloLluvia = false, mapaMet = 'total', ultPeriodo = null;
+const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'];
+function rangoPeriodo(dia) {
+  const n = periodo === 'anio' ? 365 : periodo;
+  return Array.from({ length: n }, (_, i) => sumarDia(dia, i - n + 1));
+}
+// Resumen diario que arma dev-3d desde la API del SENAMHI (mes cerrado, con control de calidad). Manda sobre el
+// archivo propio del tablero en los días que tiene; el archivo propio cubre lo que aún no llega.
+const resumenAnio = {};
+async function resumen(anio) {
+  if (!(anio in resumenAnio)) resumenAnio[anio] = getJSON(`data/resumen/resumen_diario_${anio}.json`).then(r => {
+    if (!r) return null;
+    const idx = {}; for (const [cod, filas] of Object.entries(r.dias || {})) { idx[cod] = {}; for (const [d, mm, horas, completo, excl] of filas) idx[cod][d] = { mm, horas, completo, excl, api: true }; }
+    return { idx, leyenda: r.leyenda, meses: r.meses_con_crudo || [] };
+  });
+  return resumenAnio[anio];
+}
+async function datosPeriodo(zona, dia) {
+  const dias = rangoPeriodo(dia);
+  const res = (await Promise.all([...new Set(dias.map(d => d.slice(0, 4)))].map(resumen))).filter(Boolean);
+  const deApi = (cod, d) => { for (const r of res) { const x = r.idx[cod]?.[d]; if (x && x.mm != null) return x; } return null; };
+  const disp = new Set([...(estado.dias_ema || []), hoyLima(), sumarDia(hoyLima(), -1)]);
+  const need = [...new Set(dias.flatMap(d => [sumarDia(d, -1), d]))].filter(d => disp.has(d));
+  const regs = Object.fromEntries(await Promise.all(need.map(async d => [d, await emaDia(d)])));
+  const filas = estaciones.filter(s => s.zona === zona).map(s => ({ s, v: dias.map(d => deApi(s.cod, d) || ((regs[d] || regs[sumarDia(d, -1)]) ? dia0707(regs[sumarDia(d, -1)]?.[s.cod], regs[d]?.[s.cod]) : null)) }));
+  const nApi = filas.reduce((a, f) => a + f.v.filter(x => x?.api).length, 0);
+  return ultPeriodo = { zona, dia, periodo, dias, filas, nApi, leyenda: res[0]?.leyenda };
+}
+function calendario(dias, filas) {
+  const info = new Map(dias.map((d, i) => {
+    const vs = filas.map(f => ({ f, x: f.v[i] })).filter(o => o.x);
+    if (!vs.length) return [d, null];
+    vs.sort((a, b) => b.x.mm - a.x.mm);
+    return [d, { max: vs[0].x.mm, est: vs[0].f.s.nom, n: vs.filter(o => o.x.mm > UMBRAL_DIA).length, con: vs.length }];
+  }));
+  const meses = [...new Set(dias.map(d => d.slice(0, 7)))];
+  const filasCal = meses.map(m => `<tr><th>${MESES[+m.slice(5) - 1]}${meses.length > 12 || m.slice(0, 4) !== dias[dias.length - 1].slice(0, 4) ? ' ' + m.slice(2, 4) : ''}</th>${Array.from({ length: 31 }, (_, k) => {
+    const d = `${m}-${String(k + 1).padStart(2, '0')}`;
+    if (sumarDia(d, 0) !== d || !info.has(d)) return '<td class="fuera"></td>';
+    const o = info.get(d);
+    if (!o) return `<td class="nd" title="${fmtDia(d)}: sin archivo"></td>`;
+    const t = `${fmtDia(d)} (${rangoDia(d)}): máximo ${o.max} mm en ${o.est}; ${o.n} de ${o.con} estaciones con más de ${UMBRAL_DIA} mm`;
+    return o.max > UMBRAL_DIA ? `<td class="${o.n >= 2 ? 'varias' : ''}" style="${colorLluvia(o.max)}" title="${esc(t)}">${o.max >= 10 ? Math.round(o.max) : o.max}</td>` : `<td class="seco" title="${esc(t)}"></td>`;
+  }).join('')}</tr>`).join('');
+  return `<table class="cal"><tr><th></th>${Array.from({ length: 31 }, (_, k) => `<th>${k + 1}</th>`).join('')}</tr>${filasCal}</table><p class="sin">Número: lluvia del día en la estación que más registró. Con borde negro: dos o más estaciones pasaron ${UMBRAL_DIA} mm. Gris: ninguna. Rayado: sin archivo.</p>`;
+}
+function ranking(filas, n = 15) {
+  const r = filas.map(f => { const con = f.v.filter(x => x).length; return { f, con, ll: f.v.filter(x => x?.mm > UMBRAL_DIA).length, sd: f.v.length - con }; })
+    .filter(o => o.con).sort((a, b) => b.ll - a.ll || a.f.s.nom.localeCompare(b.f.s.nom));
+  const max = Math.max(1, ...r.map(o => o.ll));
+  const fila = o => `<div class="rk" data-cod="${esc(o.f.s.cod)}"><span class="rk-n">${esc(o.f.s.nom)} <span class="sin">${esc(cu(o.f.s).cuenca)}</span></span><span class="rk-b"><i style="width:${100 * o.ll / max}%"></i></span><span class="rk-v"><b>${o.ll}</b> <span class="sin">${Math.round(100 * o.ll / o.con)} % de ${o.con} días${o.sd ? ` · sin dato ${o.sd}` : ''}</span></span></div>`;
+  return r.slice(0, n).map(fila).join('') + (r.length > n ? `<details><summary class="sin">Ver las ${r.length - n} restantes</summary>${r.slice(n).map(fila).join('')}</details>` : '');
+}
 async function verDias(zona, dia) {
-  const dias = Array.from({ length: 7 }, (_, i) => sumarDia(dia, i - 6));
-  const regs = await Promise.all([sumarDia(dia, -7), ...dias].map(d => emaDia(d)));
-  const lista = estaciones.filter(s => s.zona === zona);
-  const filas = lista.map(s => ({ s, v: dias.map((d, i) => dia0707(regs[i]?.[s.cod], regs[i + 1]?.[s.cod])) }))
-    .filter(f => f.v.some(x => x != null));
-  filas.sort(porCuenca);
-  const cab = `<tr><th class="name"></th>${dias.map(d => `<th title="${rangoDia(d)}">${fmtDia(d)}</th>`).join('')}</tr>`;
-  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}">${etiq(f.s)}</td>${f.v.map(x => x == null ? '<td class="nd"></td>' : x.mm === 0 && x.completo ? '<td class="cero"></td>' : `<td style="${colorLluvia(x.mm)}"${x.completo ? '' : ` class="inc" title="Incompleto: ${x.horas} de 24 horas con dato"`}>${mmInc(x)}</td>`).join('')}</tr>`;
-  const tabla = fs => `<div class="scroll"><table class="matriz dias">${cab}${conGrupos(fs, fila, 7)}</table></div>`;
-  $('dias-wrap').innerHTML = !filas.length ? '<p class="sin">El archivo empieza a acumular días desde el 28/12/2026.</p>'
-    : (p => p.length > 1 ? `<div class="dos">${p.map(tabla).join('')}</div>` : tabla(filas))(partir(filas));
-  alFinal('#dias-wrap .scroll');
+  const { dias, filas: todas, nApi, leyenda: ley } = await datosPeriodo(zona, dia);
+  const filas = todas.filter(f => f.v.some(x => x != null)); filas.sort(porCuenca);
+  const txtPer = periodo === 'anio' ? `últimos 12 meses, del ${fmtDia(dias[0])}/${dias[0].slice(2, 4)} al ${fmtDia(dia)}/${dia.slice(2, 4)}` : `últimos ${periodo} días hasta el ${fmtDia(dia)}`;
+  const conArch = dias.filter((d, i) => todas.some(f => f.v[i])).length;
+  $('per-nota').textContent = `Periodo: ${txtPer}. Cada día va de 07 h del día anterior a 07 h del día. Día con lluvia: más de ${UMBRAL_DIA} mm. Hay dato para ${conArch} de ${dias.length} días. ${nApi ? `Los meses cerrados vienen del resumen diario armado con la API del SENAMHI (con control de calidad); los días recientes, del archivo del tablero. ${ley || ''}` : 'Por ahora solo hay el archivo del tablero, desde el 28/12/2026.'}`;
+  $('per-cal').innerHTML = calendario(dias, todas);
+  $('rk-tit').textContent = `Días con más de ${UMBRAL_DIA} mm, por estación`;
+  $('per-rk').innerHTML = ranking(todas) || '<p class="sin">Sin datos en el periodo.</p>';
+  const cols = dias.map((d, i) => i).filter(i => !soloLluvia || filas.some(f => f.v[i]?.mm > UMBRAL_DIA));
+  $('dias-tit').textContent = `Lluvia por día y estación${soloLluvia ? `: ${cols.length} días con lluvia` : ''}`;
+  const cab = `<tr><th class="name"></th>${cols.map(i => `<th title="${rangoDia(dias[i])}">${fmtDia(dias[i])}</th>`).join('')}</tr>`;
+  const fila = f => `<tr><td class="name" data-cod="${esc(f.s.cod)}">${etiq(f.s)}</td>${cols.map(i => f.v[i]).map(x => x == null ? '<td class="nd"></td>' : x.mm === 0 && x.completo ? '<td class="cero"></td>' : `<td style="${colorLluvia(x.mm)}"${x.completo ? '' : ` class="inc" title="Incompleto: ${x.horas} de 24 horas con dato"`}>${mmInc(x)}</td>`).join('')}</tr>`;
+  const tabla = fs => `<div class="scroll"><table class="matriz dias">${cab}${conGrupos(fs, fila, cols.length)}</table></div>`;
+  $('dias-wrap').innerHTML = !filas.length || !cols.length ? '<p class="sin">No hay días que mostrar en este periodo.</p>'
+    : cols.length <= 10 ? (p => p.length > 1 ? `<div class="dos">${p.map(tabla).join('')}</div>` : tabla(filas))(partir(filas)) : tabla(filas);
+  alFinal('#dias-wrap .scroll, #per-cal');
+  if (subEma === 'mapa' && mapaMet === 'dias') verMapa();
 }
 
 // ---------- convencional contra automática ----------
@@ -784,6 +845,7 @@ function mostrarSub() {
 }
 // Mapa de estaciones: círculo por estación, color y tamaño según el total del día (o la máxima, en temperatura).
 function verMapa() {
+  if (mapaMet === 'dias' && ultFilas && (!ultPeriodo || ultPeriodo.zona !== ultFilas.zona || ultPeriodo.dia !== ultFilas.dia || ultPeriodo.periodo !== periodo)) { datosPeriodo(ultFilas.zona, ultFilas.dia).then(verMapa); return; }
   if (!ultFilas || typeof L === 'undefined') { $('mapa-ley').innerHTML = '<p class="sin">No cargó la librería del mapa.</p>'; return; }
   if (!mapa) {
     mapa = L.map('mapa', { scrollWheelZoom: false });
@@ -791,6 +853,7 @@ function verMapa() {
   }
   setTimeout(() => mapa.invalidateSize(), 0);
   if (capaMapa) capaMapa.remove();
+  if (mapaMet === 'dias') return mapaDias();
   const pp = varEma === 'pp', col = pp ? colorLluvia : colorTemp;
   const fondo = st => (st.match(/background:([^;]+)/) || [])[1] || '#fff';
   capaMapa = L.layerGroup().addTo(mapa);
@@ -806,6 +869,20 @@ function verMapa() {
   if (pts.length && !mapa._ajustado?.[ultFilas.zona]) { mapa.fitBounds(pts, { padding: [20, 20] }); mapa._ajustado = { ...(mapa._ajustado || {}), [ultFilas.zona]: 1 }; }
   const top = [...ultFilas.filas].sort((a, b) => (b.tot ?? -99) - (a.tot ?? -99)).slice(0, 12);
   $('mapa-ley').innerHTML = `<h3>${fmtDia(ultFilas.dia)}: ${pp ? `lluvia de ${rangoDia(ultFilas.dia)}` : 'temperatura máxima'}</h3><p class="sin">${pp ? 'Color y tamaño según el total.' : 'Color según la máxima.'} Pasa el dedo o el puntero por un círculo para ver la estación. Gris punteado: sin dato.</p><ol class="top">${top.map(f => `<li><span>${esc(f.s.nom)} <span class="sin">${esc(cu(f.s).cuenca)}</span></span><b style="${col(f.tot)}">${f.tot} ${pp ? (f.completo ? 'mm' : 'mm*') : '°C'}</b></li>`).join('')}</ol>${pp ? '<p class="sin">*: faltan horas; el total es parcial.</p>' : ''}`;
+}
+// Mapa de días con lluvia en el periodo: tamaño del círculo según el número de días.
+function mapaDias() {
+  const P = ultPeriodo, pts = [];
+  capaMapa = L.layerGroup().addTo(mapa);
+  const txtPer = P.periodo === 'anio' ? 'últimos 12 meses' : `últimos ${P.periodo} días`;
+  for (const f of P.filas) {
+    const s = f.s; if (s.lat == null) continue; pts.push([s.lat, s.lon]);
+    const con = f.v.filter(x => x).length, ll = f.v.filter(x => x?.mm > UMBRAL_DIA).length;
+    L.circleMarker([s.lat, s.lon], con ? { radius: ll ? 5 + Math.sqrt(ll) * 3.2 : 5, color: '#0b2e5c', weight: 1, fillColor: ll ? '#2166ac' : '#fff', fillOpacity: ll ? .75 : 1 } : { radius: 4, color: '#9aa4ad', weight: 1, fillColor: '#fff', fillOpacity: 1, dashArray: '2' })
+      .bindTooltip(`<b>${esc(s.nom)}</b><br>${esc(cu(s).cuenca)}<br>${con ? `${ll} días con más de ${UMBRAL_DIA} mm, de ${con} con dato` : 'sin dato en el periodo'}`).addTo(capaMapa);
+  }
+  if (pts.length && !mapa._ajustado?.[P.zona]) { mapa.fitBounds(pts, { padding: [20, 20] }); mapa._ajustado = { ...(mapa._ajustado || {}), [P.zona]: 1 }; }
+  $('mapa-ley').innerHTML = `<h3>Días con más de ${UMBRAL_DIA} mm, ${txtPer}</h3><p class="sin">Tamaño del círculo: número de días. Blanco: ningún día. Gris punteado: sin dato. El periodo se elige en «Periodo».</p>${ranking(P.filas, 12)}`;
 }
 // Enlaces: cada grupo plegable; abiertos en la laptop, cerrados en el celular.
 function plegarEnlaces() {
@@ -899,6 +976,10 @@ async function inicio() {
   $('lect-guardar').addEventListener('click', () => { guardarLectura(); verLectura(); });
   $('lect-copiar').addEventListener('click', copiarLecturas);
   $('ema-sub').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; subEma = b.dataset.s; history.replaceState(null, '', `#${zonaActual}/${subEma}`); mostrarSub(); });
+  $('per-sel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; periodo = b.dataset.p === 'anio' ? 'anio' : +b.dataset.p; document.querySelectorAll('#per-sel button').forEach(x => x.classList.toggle('on', x === b)); if (periodo !== 7 && !soloLluvia) { soloLluvia = true; $('solo-lluvia').checked = true; } verDias(zonaActual, $('dia').value || hoyLima()); });
+  $('solo-lluvia').addEventListener('change', () => { soloLluvia = $('solo-lluvia').checked; verDias(zonaActual, $('dia').value || hoyLima()); });
+  $('mapa-met').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; mapaMet = b.dataset.m; document.querySelectorAll('#mapa-met button').forEach(x => x.classList.toggle('on', x === b)); verMapa(); });
+  $('per-rk').addEventListener('click', e => { const t = e.target.closest('[data-cod]'); if (t) abrirEst(t.dataset.cod); });
   $('conv-modo').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; convModo = b.dataset.m; document.querySelectorAll('#conv-modo button').forEach(x => x.classList.toggle('on', x === b)); verConv(zonaActual, $('dia').value || hoyLima()); });
   const abrirEst = cod => { estSel = cod; estElegida = true; subEma = 'est'; history.replaceState(null, '', `#${zonaActual}/est`); mostrarSub(); $('ema-titulo').scrollIntoView({ behavior: 'smooth' }); };
   $('tarjetas-ema').addEventListener('click', e => { const t = e.target.closest('[data-cod]'); if (t) abrirEst(t.dataset.cod); });

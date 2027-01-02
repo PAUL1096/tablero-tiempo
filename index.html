@@ -102,7 +102,7 @@
         <button data-s="horas" class="on">Por hora</button>
         <button data-s="est">Por estación</button>
         <button data-s="mapa">Mapa</button>
-        <button data-s="dias">Últimos 7 días</button>
+        <button data-s="dias">Periodo</button>
         <button data-s="conv">Convencional y automática</button>
       </div>
       <button class="boton sec" id="vista-ema">Ver como tarjetas</button>
@@ -138,10 +138,20 @@
     <div class="est-grid"><div id="est-graf"></div><div id="est-tabla" class="scroll"></div></div>
     </div>
     <div id="ema-mapa" class="sub-ema" hidden>
+    <div class="controles"><div class="seg" id="mapa-met"><button data-m="total" class="on">Lluvia del día</button><button data-m="dias">Días con lluvia en el periodo</button></div></div>
     <div class="mapa-grid"><div id="mapa"></div><div id="mapa-ley"></div></div>
     </div>
     <div id="ema-dias" class="sub-ema" hidden>
-    <h3>Lluvia por día, últimos 7 días (07 h del día anterior a 07 h del día)</h3>
+    <div class="controles">
+      <div class="seg" id="per-sel"><button data-p="7" class="on">7 días</button><button data-p="30">30 días</button><button data-p="anio">12 meses</button></div>
+      <label class="chk"><input type="checkbox" id="solo-lluvia"> Solo días con lluvia</label>
+    </div>
+    <p class="nota" id="per-nota"></p>
+    <div class="per-grid">
+      <div><h3>Calendario: la estación que más registró cada día</h3><div class="scroll" id="per-cal"></div></div>
+      <div><h3 id="rk-tit"></h3><div id="per-rk"></div></div>
+    </div>
+    <h3 id="dias-tit"></h3>
     <div id="dias-wrap"></div>
     </div>
     <div id="ema-conv" class="sub-ema" hidden>
